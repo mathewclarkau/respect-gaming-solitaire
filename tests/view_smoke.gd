@@ -50,6 +50,7 @@ func _run() -> void:
 	var table: TableScreen = app.table
 	_check(table.engine != null, "a classic deal is running")
 	_check_deal_positions(table)
+	_check_paint_order(table)
 	await _check_draw_face(table)
 	_check_has_any_move()
 	await _check_draw_mode(table, app)
@@ -57,11 +58,13 @@ func _run() -> void:
 	await _check_fast_flips(table)
 	_check_dusk_chip(table)
 	await _check_relic_fly(table)
+	await _check_run_pause_paint(table, app)
 	await _check_abandon(table, app)
 	await _check_dusk_after_win(table, app)
 	await _check_escape_paths(table)
 	await _check_auto_complete_lock(table, app)
 	await _check_win_panel_escape(table)
+	await _check_ui_hidden_on_menu(table, app)
 
 
 func _check_boot_menu(app: App) -> void:
@@ -448,6 +451,141 @@ func _check_win_panel_escape(table: TableScreen) -> void:
 	_check(table.card_layer.views.size() == 52, "the fresh deal dealt all 52 cards")
 
 
+func _check_paint_order(table: TableScreen) -> void:
+	# The HUD and the modals paint above the board on a dealt classic table. The checks replay
+	# Godot's paint order on the live tree (see _paint_items) in the frame each state is made,
+	# before any tween or timer can move a card under the probe.
+	_check(table.get_global_transform() == Transform2D(),
+		"the table sits at the canvas origin (its UI layer shares those coordinates)")
+	var items := _paint_items(table)
+	for child in table.hud.get_children():
+		if child is PixelButton and child.visible:
+			_check_topmost(items, table.hud, child.get_global_rect().get_center(),
+				"HUD %s button at rest" % child.label_text)
+	var presses := [0]
+	var count := func() -> void:
+		presses[0] += 1
+	table.hud.menu_pressed.connect(count)
+	var on_menu: Vector2 = _hud_button(table, "MENU").get_global_rect().get_center()
+	_click_at(on_menu)
+	_check(presses[0] == 1 and table.overlay.visible,
+		"a click on the HUD MENU button opens the pause panel")
+	var panel: Rect2 = table.overlay._panel.get_global_rect()
+	_check_modal_topmost(table, table.overlay, panel, "pause")
+	_check_world_below_ui(table, "pause open")
+	_click_at(on_menu)
+	_check(presses[0] == 1, "the pause dim swallows a click meant for the HUD underneath")
+	table.hud.menu_pressed.disconnect(count)
+	table.overlay.hide_overlay()
+	# Worst case: a card picked up (z_index 1000) parked on a HUD button, then on the panel.
+	var top: Card = table.engine.tableau[6].back()
+	var picked: Vector2 = Layout.card_rect(table.card_layer.position_of(top)).get_center()
+	table.card_layer.press_at(picked)
+	table.card_layer.drag_to(on_menu)
+	_check_topmost(_paint_items(table), table.hud, on_menu,
+		"the HUD MENU button under a picked-up card")
+	table.card_layer.drag_to(panel.get_center())
+	table._on_menu_pressed()
+	_check_topmost(_paint_items(table), table.overlay, panel.get_center(),
+		"the pause panel over a picked-up card")
+	table.card_layer._dragging = []
+	table.card_layer.sync({}, false)
+	table.overlay.hide_overlay()
+	table.relic_choice.open(["bat_wings", "seance", "rat_king"])
+	var relic_panel: Rect2 = table.relic_choice._panel.get_global_rect()
+	_check_modal_topmost(table, table.relic_choice, relic_panel, "relic choice")
+	_check_world_below_ui(table, "relic choice open")
+	# Closed in the same frame it opened, so the slot reveals never get under way.
+	table.relic_choice.visible = false
+	table.relic_choice._clear()
+
+
+func _check_run_pause_paint(table: TableScreen, app: App) -> void:
+	# The same guarantee on a Midnight Deck table, opened with Esc.
+	app.start_run(RunState.new(3, 1))
+	await create_timer(DEAL_WAIT).timeout
+	_press_table_escape(table)
+	_check(table.overlay.visible and table.run != null,
+		"Esc on a run opens the run pause panel")
+	_check_modal_topmost(table, table.overlay, table.overlay._panel.get_global_rect(),
+		"run pause")
+	_check_world_below_ui(table, "run pause open")
+	table.overlay.hide_overlay()
+
+
+func _check_ui_hidden_on_menu(table: TableScreen, app: App) -> void:
+	# The UI lives on its own canvas layer, which does not follow its parent's visibility by
+	# itself: leaving the table with the pause panel open has to take the HUD and the panel
+	# along, or both would hang over the title screen.
+	table._on_menu_pressed()
+	app.show_menu()
+	_check(app.menu.visible and not table.visible,
+		"MENU leaves the table for the title screen")
+	_check(table.overlay.visible, "the pause panel is still open underneath (its own flag)")
+	_check(not table.hud.is_visible_in_tree(), "the HUD is not shown on the title screen")
+	_check(not table.overlay.is_visible_in_tree(),
+		"the open pause panel is not shown on the title screen")
+	_check(_paint_items(table).is_empty(),
+		"nothing under the table is painted on the title screen")
+	app.start_classic()
+	await create_timer(DEAL_WAIT).timeout
+	_check(table.hud.is_visible_in_tree() and not table._busy,
+		"back on the table, the HUD is shown again")
+
+
+func _check_modal_topmost(table: TableScreen, modal: Control, area: Rect2,
+		label: String) -> void:
+	# With `modal` open, look at every tableau column's top card and at the middle and two
+	# corners of its panel: wherever the board lies under `area`, the modal must be the last
+	# thing painted there.
+	var items := _paint_items(table)
+	var points: Array[Vector2] = [area.get_center(), area.position + Vector2(3, 3),
+		area.end - Vector2(3, 3)]
+	for c in 7:
+		var top: Card = table.engine.tableau[c].back()
+		points.append(Layout.card_rect(table.card_layer.position_of(top)).get_center())
+	var on_board := 0
+	for point in points:
+		if not area.has_point(point):
+			continue
+		if _card_under(items, point):
+			on_board += 1
+		var topmost := _topmost_at(items, point)
+		if topmost != null and (topmost == modal or modal.is_ancestor_of(topmost)):
+			continue
+		_check(false, "%s: painted on top at %s is %s, not %s"
+			% [label, point, _describe(items, topmost), _describe(items, modal)])
+	_check(on_board >= 7, "%s: only %d of the probe points had the board underneath"
+		% [label, on_board])
+
+
+func _check_world_below_ui(table: TableScreen, state: String) -> void:
+	# Nothing in the world may paint after any part of the UI: the board, its FX and the
+	# cascade all stay under the HUD and the modals, whatever z_index a card carries.
+	var items := _paint_items(table)
+	var last_world := -1
+	var first_ui := -1
+	for i in items.size():
+		var node: CanvasItem = items[i]["node"]
+		if node == table.world or table.world.is_ancestor_of(node):
+			last_world = i
+		elif node != table and first_ui < 0:
+			first_ui = i
+	if last_world < first_ui:
+		return
+	_check(false, "%s: a world item paints after the UI has started - %s, then %s"
+		% [state, _describe(items, items[last_world]["node"]),
+			_describe(items, items[first_ui]["node"])])
+
+
+func _check_topmost(items: Array, owner: CanvasItem, point: Vector2, label: String) -> void:
+	var topmost := _topmost_at(items, point)
+	if topmost != null and (topmost == owner or owner.is_ancestor_of(topmost)):
+		return
+	_check(false, "%s: painted on top at %s is %s, not %s"
+		% [label, point, _describe(items, topmost), _describe(items, owner)])
+
+
 func _press_escape(overlay: Overlay) -> void:
 	var event := InputEventKey.new()
 	event.keycode = KEY_ESCAPE
@@ -479,6 +617,110 @@ func _near_win_state(mods: Modifiers) -> Dictionary:
 
 func _card_id(suit: int, rank: int) -> int:
 	return suit * 13 + rank - 1
+
+
+# --- paint order ----------------------------------------------------------------------
+# Godot paints CanvasItems one canvas layer (CanvasLayer.layer) after another, and inside a
+# layer by effective z_index - the item's own z plus its CanvasItem ancestors' z while
+# z_as_relative holds - with ties going to tree order. A headless run paints nothing, so the
+# checks above replay that order on the live tree and report what would be topmost.
+
+func _paint_items(under: Node) -> Array:
+	var items: Array = []
+	_walk_paint(under, [0], 0, items)
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["key"] < b["key"])
+	return items
+
+
+func _walk_paint(node: Node, next: Array, layer: int, out: Array) -> void:
+	# Depth-first in tree order; next[0] is the rank handed down the walk.
+	if node is CanvasLayer:
+		layer = node.layer
+	if node is CanvasItem:
+		var item: CanvasItem = node
+		if item.is_visible_in_tree():
+			out.append({"node": item, "key": Vector3i(layer, _effective_z(item), next[0]),
+				"rect": item.get_global_transform() * _local_rect(item)})
+	next[0] += 1
+	for child in node.get_children():
+		_walk_paint(child, next, layer, out)
+
+
+func _effective_z(item: CanvasItem) -> int:
+	var z := 0
+	var node: Node = item
+	while node is CanvasItem:
+		var ancestor: CanvasItem = node
+		z += ancestor.z_index
+		if not ancestor.z_as_relative:
+			break
+		node = ancestor.get_parent()
+	return z
+
+
+func _local_rect(item: CanvasItem) -> Rect2:
+	# Controls have a rect and sprites their texture's; anything else here paints without
+	# one (particles, the cascade) and only takes part in the ordering.
+	if item is Control:
+		return Rect2(Vector2.ZERO, item.size)
+	if item is Sprite2D:
+		var sprite: Sprite2D = item
+		return sprite.get_rect()
+	return Rect2()
+
+
+func _topmost_at(items: Array, point: Vector2) -> CanvasItem:
+	var topmost: CanvasItem = null
+	for entry in items:
+		var rect: Rect2 = entry["rect"]
+		if rect.has_point(point):
+			topmost = entry["node"]
+	return topmost
+
+
+func _card_under(items: Array, point: Vector2) -> bool:
+	for entry in items:
+		var node: CanvasItem = entry["node"]
+		var rect: Rect2 = entry["rect"]
+		if node.get_parent() is CardView and rect.has_point(point):
+			return true
+	return false
+
+
+func _describe(items: Array, node: CanvasItem) -> String:
+	if node == null:
+		return "nothing"
+	var what := "a card" if node.get_parent() is CardView else str(node.name)
+	for entry in items:
+		if entry["node"] == node:
+			var key: Vector3i = entry["key"]
+			return "%s (layer %d, z %d)" % [what, key.x, key.y]
+	return "%s (not painted)" % what
+
+
+func _hud_button(table: TableScreen, text: String) -> PixelButton:
+	for child in table.hud.get_children():
+		if child is PixelButton and child.label_text == text:
+			return child
+	return null
+
+
+func _click_at(pos: Vector2) -> void:
+	# A press and a release in canvas coordinates, through the viewport's real input path.
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = pos
+		get_root().push_input(event, true)
+
+
+func _press_table_escape(table: TableScreen) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_ESCAPE
+	event.physical_keycode = KEY_ESCAPE
+	event.pressed = true
+	table._unhandled_key_input(event)
 
 
 func _backup_user_files() -> void:

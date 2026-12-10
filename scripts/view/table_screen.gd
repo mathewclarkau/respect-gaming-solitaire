@@ -13,6 +13,7 @@ var is_roguelike := false
 var settings: Settings
 var audio: GameAudio
 var world: Node2D
+var ui_layer: CanvasLayer
 var card_layer: CardLayer
 var hud: Hud
 var overlay: Overlay
@@ -84,12 +85,21 @@ func _build_tree() -> void:
 	cascade = Cascade.new()
 	cascade.name = "Cascade"
 	world.add_child(cascade)
+	# Everything so far lives in the default canvas (layer 0). Card views stack with z_index
+	# 0..1000 among themselves (see CardLayer), and z_index only orders items inside one
+	# canvas layer, so lifting the UI by z_index was always a race against those numbers.
+	# The UI gets a canvas layer of its own instead: nothing in the world can paint over it.
+	ui_layer = CanvasLayer.new()
+	ui_layer.name = "UiLayer"
+	ui_layer.layer = 1
+	# A CanvasLayer does not follow its parent's visibility, and App hides this whole screen
+	# with `table.visible = false` before it even enters the tree: the layer mirrors it.
+	ui_layer.visible = visible
+	visibility_changed.connect(func() -> void: ui_layer.visible = visible)
+	add_child(ui_layer)
 	hud = Hud.new()
 	hud.name = "Hud"
-	# Stock cards carry z_index 0..~50 (card_layer deal order); z_index beats tree
-	# order in a canvas, so UI must live above that range or cards draw over it.
-	hud.z_index = 100
-	add_child(hud)
+	ui_layer.add_child(hud)
 	hud.undo_pressed.connect(_do_undo)
 	hud.hint_pressed.connect(_do_hint)
 	hud.auto_pressed.connect(_do_auto_complete)
@@ -97,13 +107,11 @@ func _build_tree() -> void:
 	hud.relic_pressed.connect(_on_relic_action)
 	overlay = Overlay.new()
 	overlay.name = "Overlay"
-	overlay.z_index = 200  # above card z_index range; see Hud comment
-	add_child(overlay)
+	ui_layer.add_child(overlay)
 	relic_choice = RelicChoice.new()
 	relic_choice.name = "RelicChoice"
 	relic_choice.audio = audio
-	relic_choice.z_index = 300  # above card z_index range; see Hud comment
-	add_child(relic_choice)
+	ui_layer.add_child(relic_choice)
 
 
 func _connect_overlay() -> void:
