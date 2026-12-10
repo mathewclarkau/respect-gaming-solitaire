@@ -151,6 +151,7 @@ func all_legal_moves() -> Array:
 	if can_draw():
 		moves.append({"kind": "draw"})
 	_collect_foundation_exits(moves)
+	_collect_tableau_shifts(moves)
 	return moves
 
 
@@ -481,6 +482,23 @@ func _collect_tableau_moves(moves: Array) -> void:
 				if frees and card.rank == 13 and tableau[t].is_empty():
 					continue
 				if can_move_tableau(c, i, t):
+					moves.append({"kind": "tableau_to_tableau", "from_col": c,
+						"from_index": i, "to_col": t})
+
+
+func _collect_tableau_shifts(moves: Array) -> void:
+	# A face-up run lifted off a face-up card frees nothing and uncovers nothing, so
+	# _collect_tableau_moves() leaves it out. It is still a legal move and can set up a
+	# foundation play, so a deal is only dead once these are gone too.
+	for c in 7:
+		var col: Array = tableau[c]
+		for i in range(1, col.size()):
+			if not col[i].face_up or not col[i - 1].face_up:
+				continue
+			if not _is_valid_run(c, i):
+				continue
+			for t in 7:
+				if t != c and can_move_tableau(c, i, t):
 					moves.append({"kind": "tableau_to_tableau", "from_col": c,
 						"from_index": i, "to_col": t})
 

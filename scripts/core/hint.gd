@@ -40,7 +40,7 @@ static func find(engine: RulesEngine) -> Dictionary:
 	if engine.can_draw():
 		return {"kind": "draw"}
 	for move in engine.all_legal_moves():
-		if str(move.get("kind", "")) == "foundation_to_tableau":
+		if str(move.get("kind", "")) != "draw":
 			return move
 	return _relic_hint(engine)
 

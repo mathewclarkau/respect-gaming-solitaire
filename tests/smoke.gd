@@ -10,6 +10,7 @@ func _init() -> void:
 	_test_draw_and_redeal()
 	_test_tableau_rules()
 	_test_foundation_and_win()
+	_test_non_uncovering_moves()
 	_test_undo()
 	_test_relics()
 	_test_floor_rules()
@@ -199,6 +200,69 @@ func _test_foundation_and_win() -> void:
 	_check(_all_ids_unique(scripted), "60 scripted moves keep every card locatable")
 	_check(scripted.play({"kind": "waste_to_tableau", "to_col": 0}).is_empty(),
 		"waste-to-tableau on an empty waste is rejected")
+
+
+func _test_non_uncovering_moves() -> void:
+	# 9♠ is buried under 8♥ beside a free 9♣ with ♠ at 8 on the foundation. Nothing frees a
+	# column or uncovers a card, yet 8♥→9♣ sets up 9♠ for the foundation.
+	var nine_s := _card_id(Card.Suit.SPADE, 9)
+	var eight_h := _card_id(Card.Suit.HEART, 8)
+	var nine_c := _card_id(Card.Suit.CLUB, 9)
+	var cols := _empty_cols()
+	cols[0] = [nine_s, eight_h]
+	cols[1] = [nine_c]
+	var piles := _empty_piles()
+	for rank in range(1, 9):
+		piles[Card.Suit.SPADE].append(_card_id(Card.Suit.SPADE, rank))
+	var engine := _engine(cols, piles, [], [], Modifiers.new())
+	_check(not engine.can_draw(), "the buried-nine position has no draw")
+	_check(engine.has_any_move(), "a non-uncovering tableau move keeps the deal alive")
+	var hint := HintFinder.find(engine)
+	_check(_is_shift(hint, 0, 1, 1), "the hint offers 8♥→9♣ (got %s)" % [hint])
+	_check(not engine.play(hint).is_empty(), "the hinted shift is accepted")
+	var to_foundation := {"kind": "tableau_to_foundation", "from_col": 0,
+		"to_pile": Card.Suit.SPADE}
+	_check(not engine.play(to_foundation).is_empty(),
+		"the shift uncovers 9♠ for the foundation")
+	_check(engine.foundations[Card.Suit.SPADE].size() == 9, "9♠ reaches the foundation")
+	# An uncovering move still outranks a shift in the move list and the hint.
+	var seven_d := _card_id(Card.Suit.DIAMOND, 7)
+	var six_s := _card_id(Card.Suit.SPADE, 6)
+	var seven_c := _card_id(Card.Suit.CLUB, 7)
+	var ranked_cols := _empty_cols()
+	ranked_cols[0] = [nine_s, eight_h]
+	ranked_cols[1] = [nine_c]
+	ranked_cols[2] = [seven_c, six_s]
+	ranked_cols[3] = [seven_d]
+	var ranked := _engine(ranked_cols, _empty_piles(), [], [], Modifiers.new(),
+		{seven_c: false})
+	var moves := ranked.all_legal_moves()
+	var uncover := _shift_index(moves, 2, 1, 3)
+	var shift := _shift_index(moves, 0, 1, 1)
+	_check(uncover >= 0 and shift > uncover,
+		"an uncovering move is listed before a shift (uncover %d shift %d)" % [uncover, shift])
+	_check(moves.size() == 2, "each tableau move is listed once (%s)" % [moves])
+	_check(_is_shift(HintFinder.find(ranked), 2, 1, 3),
+		"the hint still prefers the uncovering move")
+	var king_cols := _empty_cols()
+	king_cols[0] = [_card_id(Card.Suit.SPADE, 13)]
+	var dead := _engine(king_cols, _empty_piles(), [], [], Modifiers.new())
+	_check(not dead.has_any_move(), "a lone king beside an empty column is still a dead deal")
+
+
+func _is_shift(move: Dictionary, from_col: int, from_index: int, to_col: int) -> bool:
+	if move.get("kind", "") != "tableau_to_tableau":
+		return false
+	return int(move.get("from_col", -1)) == from_col \
+		and int(move.get("from_index", -1)) == from_index \
+		and int(move.get("to_col", -1)) == to_col
+
+
+func _shift_index(moves: Array, from_col: int, from_index: int, to_col: int) -> int:
+	for i in moves.size():
+		if _is_shift(moves[i], from_col, from_index, to_col):
+			return i
+	return -1
 
 
 func _test_undo() -> void:
