@@ -25,11 +25,13 @@ var _drag_origins: Array = []
 var _drag_mouse := Vector2.ZERO
 var _press_pos := Vector2.ZERO
 var _drag_moved := false
+var _seance_view: CardView = null
 
 
 func setup(p_engine: RulesEngine, p_midnight: bool) -> void:
 	engine = p_engine
 	midnight = p_midnight
+	_seance_view = null
 	for view in views.values():
 		view.queue_free()
 	views = {}
@@ -112,6 +114,7 @@ func sync(result: Dictionary, animate: bool) -> void:
 				view.position = target
 		if not faced.has(id):
 			_sync_face(view.card, animate)
+	_update_seance()
 	if animate:
 		var settle := create_tween()
 		settle.tween_interval(0.26)
@@ -159,6 +162,7 @@ func take_all_for_cascade() -> Array:
 	for id in views:
 		views[id].queue_free()
 	views = {}
+	_seance_view = null
 	return out
 
 
@@ -332,6 +336,18 @@ func _all_cards() -> Array:
 	return out
 
 
+func _update_seance() -> void:
+	if engine == null or engine.seance_top == null:
+		_seance_view = null
+		return
+	if not views.has(engine.seance_top.id):
+		_seance_view = null
+		return
+	_seance_view = views[engine.seance_top.id]
+	_seance_view.set_face_up(true, false)
+	_seance_view.z_index = 400
+
+
 func _sync_face(card: Card, animate: bool) -> void:
 	var view: CardView = views.get(card.id)
 	if view == null or view.face == null:
@@ -378,6 +394,8 @@ func _apply_z() -> void:
 	for c in 7:
 		for i in engine.tableau[c].size():
 			views[engine.tableau[c][i].id].z_index = 300 + c * 14 + i
+	if _seance_view != null and is_instance_valid(_seance_view):
+		_seance_view.z_index = 400
 
 
 func _clear_modulate(view: CardView) -> void:
