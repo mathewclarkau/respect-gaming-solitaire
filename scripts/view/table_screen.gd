@@ -124,8 +124,10 @@ func _start_deal() -> void:
 	engine.setup(deal_seed, _draw_mode, mods)
 	if is_roguelike:
 		_background.texture = CardTextures.ui("bg_midnight")
+		audio.play_music("midnight")
 	else:
 		_background.texture = CardTextures.ui("bg_classic")
+		audio.play_music("classic")
 	card_layer.setup(engine, is_roguelike)
 	hud.setup(is_roguelike)
 	hud.update(engine, run)
