@@ -1,6 +1,8 @@
 class_name CardView extends Node2D
 
 # One card on the table: face sprite + back sprite sharing the same top-left origin.
+# The view owns the face it shows. Card.face_up is engine state: it is read here once,
+# in setup(), and never written. CardLayer keeps the two in step through set_face_up().
 
 const OUTLINE_COLOR := Color("#F2B134")
 const OUTLINE_RECT := Rect2(-1, -1, 42, 58)
@@ -9,6 +11,8 @@ var card: Card
 var face: Sprite2D
 var back: Sprite2D
 var outline := false
+var face_up := false
+var _flip: Tween
 
 
 func setup(p_card: Card, midnight: bool) -> void:
@@ -21,22 +25,30 @@ func setup(p_card: Card, midnight: bool) -> void:
 	back.centered = false
 	back.texture = CardTextures.back(midnight)
 	add_child(back)
-	refresh()
+	set_face_up(card.face_up, false)
 
 
 func set_face_up(flag: bool, animate: bool) -> Tween:
+	# A new face always supersedes a flip in flight, so the view can never land on a stale
+	# face after the engine has moved on (a fast draw -> redeal or draw -> undo).
+	if _flip != null and _flip.is_valid():
+		_flip.kill()
+		if not animate:
+			scale = Vector2.ONE
+	_flip = null
+	face_up = flag
 	if not animate:
-		card.face_up = flag
 		refresh()
 		return null
-	return TweenKit.flip(self, flag)
+	_flip = TweenKit.flip(self)
+	return _flip
 
 
 func refresh() -> void:
 	if face != null:
-		face.visible = card.face_up
+		face.visible = face_up
 	if back != null:
-		back.visible = not card.face_up
+		back.visible = not face_up
 	queue_redraw()
 
 

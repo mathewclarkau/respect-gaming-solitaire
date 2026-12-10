@@ -15,14 +15,13 @@ static func arc_to(node: Node2D, to: Vector2, dur: float, height := 40.0) -> Twe
 	return tween
 
 
-static func flip(view: CardView, face_up: bool, dur := 0.18) -> Tween:
+static func flip(view: CardView, dur := 0.18) -> Tween:
+	# The midpoint only re-renders the view's current face, as set by its latest
+	# set_face_up(). It carries no captured value, so a flip that outlives its engine move
+	# can never restore a stale face or write into the engine.
 	var tween := view.create_tween()
 	tween.tween_property(view, "scale", Vector2(0.0, 1.1), dur * 0.5)
-	tween.tween_callback(
-		func() -> void:
-			view.card.face_up = face_up
-			view.refresh()
-	)
+	tween.tween_callback(view.refresh)
 	tween.tween_property(view, "scale", Vector2(1.15, 1.0), dur * 0.3)
 	tween.tween_property(view, "scale", Vector2.ONE, dur * 0.2)
 	return tween

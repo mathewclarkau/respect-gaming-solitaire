@@ -53,6 +53,7 @@ func _run() -> void:
 	_check_has_any_move()
 	await _check_draw_mode(table, app)
 	await _check_seance(table)
+	await _check_fast_flips(table)
 	_check_dusk_chip(table)
 	await _check_relic_fly(table)
 	await _check_abandon(table, app)
@@ -148,19 +149,129 @@ func _check_seance(table: TableScreen) -> void:
 	engine.setup(42, 1, mods)
 	table.engine = engine
 	table.card_layer.setup(engine, false)
+	# Every draw goes through the view at a click cadence, so the flip tweens are in
+	# play exactly as in real play (drawing straight on the engine hides the bug).
 	for i in 24:
-		engine.draw()
-	table._on_move(engine.draw())
-	await create_timer(SETTLE).timeout
+		table._do_draw()
+		await create_timer(0.04).timeout
+	table._do_draw()
+	# Sample inside the 90 ms window, before a stale flip callback could hide the reveal
+	# or write a face back into the engine.
+	await create_timer(0.04).timeout
 	_check(engine.seance_top != null, "the redeal sets the seance top")
 	if engine.seance_top == null:
 		return
 	var view: CardView = table.card_layer.views.get(engine.seance_top.id)
+	_check(not engine.seance_top.face_up, "the reveal never writes the engine's face_up")
+	_check(_face_up_in_stock(engine) == 0, "the engine keeps every stock card face down")
+	await create_timer(SETTLE).timeout
 	_check(view != null and view.face.visible, "the seance top is revealed face-up")
-	table._on_move(engine.draw())
+	_check(view != null and not view.back.visible, "the seance top hides its back")
+	_check(_faces_in_stock(table, [engine.seance_top.id]) == 0,
+		"only the seance top shows a face in the stock")
+	_check(not engine.seance_top.face_up,
+		"the settled stock top is still face down in the engine")
+	_check(_face_up_in_stock(engine) == 0,
+		"the settled stock is face down in the engine")
+	table._do_draw()
 	await create_timer(SETTLE).timeout
 	_check(engine.seance_top == null, "drawing clears the seance marker")
 	_check(view != null and view.face.visible, "the seance card stays face-up on the waste")
+	_check(view != null and not view.back.visible, "the drawn seance card hides its back")
+
+
+func _check_fast_flips(table: TableScreen) -> void:
+	# A flip lasts 180 ms; a normal fast double-click lands inside it. Whatever the engine
+	# did last must win, and the view must never write a face back into the engine.
+	var a := _card_id(Card.Suit.CLUB, 2)
+	var b := _card_id(Card.Suit.CLUB, 3)
+	# draw -> redeal, 40 ms apart: both drawn cards are mid-flip when the redeal lands.
+	var engine := _flip_engine([a, b], [])
+	table.engine = engine
+	table.card_layer.setup(engine, false)
+	table._do_draw()
+	await create_timer(0.04).timeout
+	table._do_draw()
+	await create_timer(0.04).timeout
+	table._do_draw()
+	await create_timer(SETTLE).timeout
+	_check(engine.stock.size() == 2 and engine.waste.is_empty(),
+		"the fast redeal rebuilds the stock")
+	_check(_face_up_in_stock(engine) == 0,
+		"a fast draw->redeal leaves no face-up card in the engine's stock")
+	_check(_faces_in_stock(table, []) == 0,
+		"every stock view shows its back after a fast draw->redeal")
+	# draw -> undo, 40 ms apart: the card is mid-flip when the undo puts it back.
+	engine = _flip_engine([a, b], [])
+	table.engine = engine
+	table.card_layer.setup(engine, false)
+	table._do_draw()
+	await create_timer(0.04).timeout
+	table._do_undo()
+	await create_timer(SETTLE).timeout
+	_check(engine.stock.back().id == b, "undo puts the drawn card back on the stock")
+	_check(not engine.stock.back().face_up,
+		"a fast draw->undo leaves the engine's stock card face down")
+	_check(_faces_in_stock(table, []) == 0,
+		"every stock view shows its back after a fast draw->undo")
+	# redeal -> draw, 40 ms apart: the card is mid-flip to its back when it is drawn.
+	engine = _flip_engine([a, b], [])
+	table.engine = engine
+	table.card_layer.setup(engine, false)
+	table._do_draw()
+	table._do_draw()
+	await create_timer(SETTLE).timeout
+	table._do_draw()
+	await create_timer(0.04).timeout
+	table._do_draw()
+	await create_timer(SETTLE).timeout
+	var top: Card = engine.waste.back()
+	var view: CardView = table.card_layer.views.get(top.id)
+	_check(top.id == b and top.face_up,
+		"a card drawn during the redeal flip lands face-up in the engine")
+	_check(view != null and view.face.visible,
+		"a card drawn during the redeal flip shows its face")
+	_check(view != null and not view.back.visible,
+		"a card drawn during the redeal flip hides its back")
+	_check(engine.stock.size() == 1 and engine.stock.back().id == a,
+		"only the other card is left in the stock")
+	_check(_face_up_in_stock(engine) == 0,
+		"the rest of the stock stays face down in the engine")
+	_check(_faces_in_stock(table, []) == 0, "the rest of the stock shows its back")
+
+
+func _flip_engine(stock: Array, waste: Array) -> RulesEngine:
+	var cols := [[], [], [], [], [], [], []]
+	cols[0] = [_card_id(Card.Suit.SPADE, 9), _card_id(Card.Suit.HEART, 8)]
+	var state := {
+		"draw_count": 1,
+		"mods": Modifiers.new().to_dict(),
+		"tableau": cols,
+		"foundations": [[], [], [], []],
+		"stock": stock,
+		"waste": waste,
+		"face_up": {_card_id(Card.Suit.SPADE, 9): true, _card_id(Card.Suit.HEART, 8): true},
+	}
+	return RulesEngine.from_state(state)
+
+
+func _face_up_in_stock(engine: RulesEngine) -> int:
+	var count := 0
+	for card in engine.stock:
+		if card.face_up:
+			count += 1
+	return count
+
+
+func _faces_in_stock(table: TableScreen, skip: Array) -> int:
+	var count := 0
+	for card in table.engine.stock:
+		if skip.has(card.id):
+			continue
+		var view: CardView = table.card_layer.views.get(card.id)
+		if view != null and view.face.visible:
+			count += 1
+	return count
 
 
 func _check_dusk_chip(table: TableScreen) -> void:

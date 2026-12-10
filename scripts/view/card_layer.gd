@@ -354,9 +354,13 @@ func _sync_face(card: Card, animate: bool) -> void:
 	var view: CardView = views.get(card.id)
 	if view == null or view.face == null:
 		return
-	if view.face.visible == card.face_up:
+	# The stock top is shown face-up by Seance while the engine keeps it face down.
+	var want: bool = card.face_up or card == engine.seance_top
+	# Compare against the face the view is heading for, not the one it shows yet: a flip
+	# in flight still counts as its target.
+	if view.face_up == want:
 		return
-	view.set_face_up(card.face_up, animate)
+	view.set_face_up(want, animate)
 
 
 func _tableau_target(col: int, index: int) -> Vector2:
