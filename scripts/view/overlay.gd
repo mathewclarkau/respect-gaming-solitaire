@@ -34,6 +34,7 @@ var _token := 0
 var _advance_action: Callable = Callable()
 var _confirm_action: Callable = Callable()
 var _exit_on_cancel := false
+var _new_deal_on_cancel := false
 
 
 func _ready() -> void:
@@ -114,6 +115,9 @@ func show_win_classic(xp: int) -> void:
 	score.set_color(GOLD)
 	_row_button("NEW DEAL", 0, 2, 110, _on_win_new_deal)
 	_row_button("MENU", 1, 2, 110, _on_win_exit)
+	# Esc is NEW DEAL: the cascade has already taken every card view, so there is no
+	# table to go back to.
+	_new_deal_on_cancel = true
 
 
 func show_no_moves() -> void:
@@ -218,6 +222,7 @@ func hide_overlay() -> void:
 	visible = false
 	_blocking = false
 	_exit_on_cancel = false
+	_new_deal_on_cancel = false
 	_advance_action = Callable()
 	_confirm_action = Callable()
 	_clear()
@@ -242,6 +247,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		hide_overlay()
 		exit_requested.emit()
 		return
+	if _new_deal_on_cancel:
+		_on_win_new_deal()
+		return
 	hide_overlay()
 
 
@@ -264,6 +272,7 @@ func _prepare(alpha: float) -> void:
 	visible = true
 	_blocking = true
 	_exit_on_cancel = false
+	_new_deal_on_cancel = false
 	_dim.color = Color(0.07, 0.04, 0.12, alpha)
 	_dim.size = Vector2(640, 360)
 

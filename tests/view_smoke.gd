@@ -60,6 +60,7 @@ func _run() -> void:
 	await _check_dusk_after_win(table, app)
 	await _check_escape_paths(table)
 	await _check_auto_complete_lock(table, app)
+	await _check_win_panel_escape(table)
 
 
 func _check_deal_positions(table: TableScreen) -> void:
@@ -411,6 +412,23 @@ func _check_auto_complete_lock(table: TableScreen, app: App) -> void:
 	_check(table.overlay.visible, "the classic win panel opens after the cascade")
 	_check(table._busy, "the table stays locked behind the win panel")
 	# Leave the panel open for _check_win_panel_escape().
+
+
+func _check_win_panel_escape(table: TableScreen) -> void:
+	# The classic YOU WIN panel is open (see _check_auto_complete_lock). The cascade has
+	# taken every card view, so the only usable way out is a new deal.
+	var won: RulesEngine = table.engine
+	var deals := [0]
+	table.overlay.win_new_deal.connect(func() -> void: deals[0] += 1)
+	_press_escape(table.overlay)
+	await process_frame
+	_check(deals[0] == 1, "Esc on the YOU WIN panel asks for a new deal")
+	_check(not table.overlay.visible, "the YOU WIN panel closes on Esc")
+	await create_timer(DEAL_WAIT).timeout
+	_check(table.engine != won and not table.engine.is_won(),
+		"a fresh deal replaced the won one")
+	_check(not table._busy, "the table is playable again after Esc on the win panel")
+	_check(table.card_layer.views.size() == 52, "the fresh deal dealt all 52 cards")
 
 
 func _press_escape(overlay: Overlay) -> void:
