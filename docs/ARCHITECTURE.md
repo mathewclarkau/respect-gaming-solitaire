@@ -101,8 +101,17 @@ of them owns exactly one `Overlay` child, so a modal is always the topmost thing
 screen. `GameAudio` lives beside `Root` as a plain `Node`.
 
 `TableScreen` owns the world (`Background`, 13 `slot.png` sprites, `CardLayer`, `FxLayer`,
-`Cascade`), the `Hud` and the `RelicChoice` overlay. Screen shake moves `World.position`
-only, so the HUD and modals never wobble.
+`Cascade`) and the UI over it: the `Hud`, the `Overlay` and the `RelicChoice` overlay. The
+two are painted from separate canvas layers. The world stays in the default canvas
+(layer 0) under `World`; the UI sits on `UiLayer`, a `CanvasLayer` on layer 1. A canvas
+layer paints after every layer below it, so no card, spark or cascade trail can paint over
+the HUD or a modal. Card `z_index` only orders cards among themselves. A `CanvasLayer`
+does not follow its parent's visibility, so `TableScreen` mirrors its own `visible` onto
+the layer. Screen shake moves `World.position` only, so the HUD and modals never wobble.
+
+Opening any modal cancels a drag in flight. `Overlay` and `RelicChoice` each emit `opened`
+from the one place they build a modal, `TableScreen` connects both to
+`CardLayer.cancel_drag()`, and the cards in hand go back to where the engine has them.
 
 ## Input grammar (CardLayer)
 
@@ -113,6 +122,9 @@ only, so the HUD and modals never wobble.
 * drop on a foundation rect with exactly one card -> `*_to_foundation`; drop on a column
   -> `tableau_to_tableau` / `waste_to_tableau` / `foundation_to_tableau`; nothing legal ->
   the cards arc home and `move_rejected` fires (error SFX).
+* a modal opening while cards are in hand cancels the drag: the cards go straight back to
+  where the engine has them, nothing is played, and no card follows the pointer once the
+  modal closes. TableScreen's mouse handler refuses input while any modal is open.
 * `mirror_mode` (Mirror Deck) makes the next press on a face-down tableau card emit
   `face_down_clicked` instead of starting a drag.
 
@@ -124,8 +136,10 @@ back to the engine's truth, so an illegal drag can never desynchronise the table
 `TweenKit` (static) gives `arc_to` (quadratic bezier), `flip` (squash-and-stretch),
 `pop` and `shake`. `CardLayer.sync(result)` is the single reconciliation path: moved
 cards arc, flipped/hidden cards flip, fogged cards slide, and every other view that is
-out of position tweens home. `z_index` is derived from the engine (stock < waste <
-foundation < tableau) and is restored after moves finish.
+out of position tweens home. `CardLayer` sets each view's `z_index` from the engine (stock <
+waste < foundation < tableau; 400 for the Séance top, 500 while a card deals in, 1000
+while it moves or is dragged) and restores it once a move settles. Those values only order
+cards among themselves: the HUD and the modals are on a canvas layer above the whole world.
 
 ## Audio
 
