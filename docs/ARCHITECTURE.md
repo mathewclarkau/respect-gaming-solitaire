@@ -93,6 +93,48 @@ stock / waste plus the `face_up` map, xp, `redeal_count` and `move_count`. Resto
 snapshot therefore rewinds everything except relic *uses* (those are deliberately not
 refunded) and then applies the undo XP cost.
 
+## Screen shell and the same-tree rule
+
+`App` builds one node tree and never rebuilds it: `Root` (Control) holds `MenuScreen` and
+`TableScreen`; both are full-rect Controls and visibility is the only screen switch. Each
+of them owns exactly one `Overlay` child, so a modal is always the topmost thing on its
+screen. `GameAudio` lives beside `Root` as a plain `Node`.
+
+`TableScreen` owns the world (`Background`, 13 `slot.png` sprites, `CardLayer`, `FxLayer`,
+`Cascade`), the `Hud` and the `RelicChoice` overlay. Screen shake moves `World.position`
+only, so the HUD and modals never wobble.
+
+## Input grammar (CardLayer)
+
+* press on the stock rect -> `draw_requested`
+* press on a face-up card -> a "drag set" (the tableau run, the waste top or a foundation
+  top) follows the mouse; release within 4 px of the press is a click (`card_clicked`,
+  which TableScreen turns into a smart move), anything else is a drop.
+* drop on a foundation rect with exactly one card -> `*_to_foundation`; drop on a column
+  -> `tableau_to_tableau` / `waste_to_tableau` / `foundation_to_tableau`; nothing legal ->
+  the cards arc home and `move_rejected` fires (error SFX).
+* `mirror_mode` (Mirror Deck) makes the next press on a face-down tableau card emit
+  `face_down_clicked` instead of starting a drag.
+
+`RulesEngine.play()` is still the only judge: if it returns `{}` the view simply syncs
+back to the engine's truth, so an illegal drag can never desynchronise the table.
+
+## Animation kit
+
+`TweenKit` (static) gives `arc_to` (quadratic bezier), `flip` (squash-and-stretch),
+`pop` and `shake`. `CardLayer.sync(result)` is the single reconciliation path: moved
+cards arc, flipped/hidden cards flip, fogged cards slide, and every other view that is
+out of position tweens home. `z_index` is derived from the engine (stock < waste <
+foundation < tableau) and is restored after moves finish.
+
+## Audio
+
+`GameAudio` is a pool of 8 `AudioStreamPlayer`s plus one music player. Every sound name
+maps to exactly one committed WAV; the music streams get
+`LOOP_FORWARD` with `loop_end` set from their real length so the 4-bar loops are seamless.
+Playback is skipped when `DisplayServer.get_name() == "headless"` so headless gate runs
+stay silent and leak-free. Muting is a Master-bus mute driven by `Settings`.
+
 ## Save shapes (`user://`, versioned)
 
 `user://saves/runs.json` — written through `Persist.save_json`, always carries

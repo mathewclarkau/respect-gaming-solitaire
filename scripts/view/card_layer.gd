@@ -210,7 +210,7 @@ func release_at(pos: Vector2) -> void:
 		card_clicked.emit(dragged[0].card.id)
 		_apply_z()
 		return
-	var move := _build_move(pos)
+	var move := _build_move(pos, dragged)
 	if move.is_empty():
 		for i in dragged.size():
 			var view: CardView = dragged[i]
@@ -230,14 +230,14 @@ func _process(_delta: float) -> void:
 	drag_to(mouse)
 
 
-func _build_move(pos: Vector2) -> Dictionary:
-	var card: Card = _dragging[0].card
+func _build_move(pos: Vector2, dragged: Array) -> Dictionary:
+	var card: Card = dragged[0].card
 	var loc := engine.locate(card.id)
 	if loc.is_empty():
 		return {}
 	var zone := int(loc["zone"])
 	var pile := Layout.foundation_at(pos)
-	if pile >= 0 and _dragging.size() == 1:
+	if pile >= 0 and dragged.size() == 1:
 		return _foundation_move(zone, loc, pile)
 	var column := Layout.column_at(pos)
 	if column < 0:

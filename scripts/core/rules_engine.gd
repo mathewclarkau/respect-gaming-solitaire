@@ -1,6 +1,6 @@
 class_name RulesEngine extends RefCounted
 
-# Klondike state machine. Pure logic: no Node, no input, no rendering.
+# Klondike state machine. Pure logic: no scene tree, no input, no rendering.
 # The view drives it through play(move) / undo() / the relic_* helpers and reacts to
 # the MoveResult dictionaries it gets back.
 
