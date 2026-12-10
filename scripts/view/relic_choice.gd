@@ -205,7 +205,8 @@ func _pick(index: int) -> void:
 	_hover = -1
 	queue_redraw()
 	var sprite: Sprite2D = _slots[index]["sprite"]
-	var travel := _fly_target - global_position
+	var parent_position: Vector2 = sprite.get_parent().global_position
+	var travel := _fly_target - parent_position
 	var tween := sprite.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(sprite, "position", travel, 0.5)
