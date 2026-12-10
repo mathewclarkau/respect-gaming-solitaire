@@ -14,6 +14,7 @@ func _init() -> void:
 	_test_relics()
 	_test_floor_rules()
 	_test_run_state()
+	_test_persistence()
 	_finish()
 
 
@@ -485,3 +486,33 @@ func _test_run_state() -> void:
 	_check(copy.relics == run.relics, "run relics round-trip")
 	_check(copy.rules == run.rules, "run rules round-trip")
 	_check(copy.phase == run.phase, "run phase round-trips")
+
+
+func _test_persistence() -> void:
+	var path := "user://saves/smoke_test.json"
+	_check(Persist.save_json(path, {"a": 1}), "save_json writes to user://saves")
+	var loaded := Persist.load_json(path)
+	_check(loaded.get("a", 0) == 1, "load_json returns the stored payload")
+	_check(int(loaded.get("save_version", 0)) == 1, "the save carries the version")
+	var stale := FileAccess.open(path, FileAccess.WRITE)
+	stale.store_string("{\"save_version\": 99, \"a\": 1}")
+	stale.close()
+	_check(Persist.load_json(path).is_empty(), "a future save version is rejected")
+	DirAccess.remove_absolute(path)
+	_check(not FileAccess.file_exists(path), "the smoke save file is cleaned up")
+	var run_data := Persist.load_run_data()
+	_check(run_data.has("best_run"), "run data has best_run")
+	_check(run_data.has("total_xp"), "run data has total_xp")
+	_check(run_data.has("run"), "run data has run")
+	var settings := Settings.new()
+	settings.scale = 3
+	settings.draw_mode = 3
+	settings.muted = true
+	settings.fullscreen = true
+	settings.save()
+	var reloaded := Settings.new()
+	reloaded.load()
+	_check(reloaded.scale == 3, "settings scale persists")
+	_check(reloaded.draw_mode == 3, "settings draw mode persists")
+	_check(reloaded.muted, "settings mute persists")
+	_check(reloaded.fullscreen, "settings fullscreen persists")
