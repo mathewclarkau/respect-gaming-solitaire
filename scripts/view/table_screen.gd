@@ -125,6 +125,10 @@ func _connect_overlay() -> void:
 	overlay.floor_intro_done.connect(_start_deal)
 	overlay.grave_picked.connect(_on_grave_picked)
 	relic_choice.relic_picked.connect(_on_relic_chosen)
+	# Whatever opens over the table takes the cards in hand back first. Each widget reports
+	# it from the one place it builds a modal, so no opener can forget.
+	overlay.opened.connect(card_layer.cancel_drag)
+	relic_choice.opened.connect(card_layer.cancel_drag)
 
 
 func _start_deal() -> void:
@@ -498,6 +502,10 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _busy or _paused or engine == null:
+		return
+	# A modal is asked live, not through _paused (which _process refreshes once a frame):
+	# in the frame one opens, this handler already meets it closed.
+	if overlay.is_blocking() or relic_choice.visible:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:

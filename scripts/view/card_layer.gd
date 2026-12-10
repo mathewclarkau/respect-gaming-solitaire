@@ -32,6 +32,8 @@ func setup(p_engine: RulesEngine, p_midnight: bool) -> void:
 	engine = p_engine
 	midnight = p_midnight
 	_seance_view = null
+	# Every view is about to be rebuilt: a drag in hand belonged to the old cards.
+	_drop_drag()
 	for view in views.values():
 		view.queue_free()
 	views = {}
@@ -163,6 +165,7 @@ func take_all_for_cascade() -> Array:
 		views[id].queue_free()
 	views = {}
 	_seance_view = null
+	_drop_drag()
 	return out
 
 
@@ -227,6 +230,31 @@ func release_at(pos: Vector2) -> void:
 		move_rejected.emit()
 		return
 	move_requested.emit(move)
+
+
+func cancel_drag() -> void:
+	# Runs the moment anything opens over the table (TableScreen wires every modal to it).
+	# The cards in hand go straight back to where the engine has them - the move is never
+	# played - and no follow state is left for the pointer to pick up again.
+	var held := _dragging
+	_drop_drag()
+	if held.is_empty():
+		return
+	for entry in held:
+		if not is_instance_valid(entry):
+			continue
+		var view: CardView = entry
+		view.position = _target_for(view.card)
+	_apply_z()
+
+
+func _drop_drag() -> void:
+	# Forgets the drag in flight without touching a card; press_at sets every field again.
+	_dragging = []
+	_drag_origins = []
+	_drag_mouse = Vector2.ZERO
+	_press_pos = Vector2.ZERO
+	_drag_moved = false
 
 
 func _process(_delta: float) -> void:

@@ -51,11 +51,13 @@ func _run() -> void:
 	_check(table.engine != null, "a classic deal is running")
 	_check_deal_positions(table)
 	_check_paint_order(table)
+	_check_drag_cancelled_on_pause(table)
 	await _check_draw_face(table)
 	_check_has_any_move()
 	await _check_draw_mode(table, app)
 	await _check_seance(table)
 	await _check_fast_flips(table)
+	_check_every_modal_cancels(table)
 	_check_dusk_chip(table)
 	await _check_relic_fly(table)
 	await _check_run_pause_paint(table, app)
@@ -418,11 +420,19 @@ func _check_auto_complete_lock(table: TableScreen, app: App) -> void:
 	table.engine = engine
 	table.card_layer.setup(engine, false)
 	await process_frame
+	# Column 3's top in hand: the plan's last move, so it is still held when the cascade
+	# takes every card. Parked where the headless pointer sits, so the follow step stays out
+	# of the way here (it is checked by _check_drag_cancelled_on_pause).
+	table.card_layer.press_at(_card_center(table, engine.tableau[3].back()))
+	table.card_layer.drag_to(Vector2.ZERO)
 	table._do_auto_complete()
 	await create_timer(0.9).timeout
 	_check(engine.is_won(), "auto-complete wins the deal")
 	_check(not table.overlay.visible, "the win panel waits for the cascade")
 	_check(table._busy, "_busy stays set after an auto-complete win")
+	if table.card_layer.views.is_empty():
+		_check(table.card_layer._dragging.is_empty(),
+			"no card stays in hand once the cascade has taken the cards")
 	table._do_undo()
 	_check(engine.is_won(), "undo is refused while the win cascade runs")
 	var waited := 0.0
@@ -431,6 +441,7 @@ func _check_auto_complete_lock(table: TableScreen, app: App) -> void:
 		waited += 0.1
 	_check(table.overlay.visible, "the classic win panel opens after the cascade")
 	_check(table._busy, "the table stays locked behind the win panel")
+	_check(table.card_layer._dragging.is_empty(), "the win panel opens with no card in hand")
 	# Leave the panel open for _check_win_panel_escape().
 
 
@@ -477,40 +488,151 @@ func _check_paint_order(table: TableScreen) -> void:
 	_check(presses[0] == 1, "the pause dim swallows a click meant for the HUD underneath")
 	table.hud.menu_pressed.disconnect(count)
 	table.overlay.hide_overlay()
-	# Worst case: a card picked up (z_index 1000) parked on a HUD button, then on the panel.
+	# Worst case: a card picked up (z_index 1000) parked on a HUD button ...
 	var top: Card = table.engine.tableau[6].back()
 	var picked: Vector2 = Layout.card_rect(table.card_layer.position_of(top)).get_center()
 	table.card_layer.press_at(picked)
 	table.card_layer.drag_to(on_menu)
 	_check_topmost(_paint_items(table), table.hud, on_menu,
 		"the HUD MENU button under a picked-up card")
-	table.card_layer.drag_to(panel.get_center())
+	# ... then on the panel. Opening the panel takes a card out of the hand now (see
+	# _check_drag_cancelled_on_pause), so the panel is opened first and the card is put in
+	# hand behind it straight on the layer: a state the table cannot reach by itself,
+	# forced here so that the worst case is still painted.
 	table._on_menu_pressed()
+	table.card_layer.press_at(picked)
+	table.card_layer.drag_to(panel.get_center())
 	_check_topmost(_paint_items(table), table.overlay, panel.get_center(),
 		"the pause panel over a picked-up card")
-	table.card_layer._dragging = []
-	table.card_layer.sync({}, false)
+	_unhold(table)
 	table.overlay.hide_overlay()
+	var relic_held := _hold_at(table, _card_center(table, top))
 	table.relic_choice.open(["bat_wings", "seance", "rat_king"])
+	_check_card_let_go(table, relic_held, "the relic choice with a card in hand")
 	var relic_panel: Rect2 = table.relic_choice._panel.get_global_rect()
 	_check_modal_topmost(table, table.relic_choice, relic_panel, "relic choice")
 	_check_world_below_ui(table, "relic choice open")
 	# Closed in the same frame it opened, so the slot reveals never get under way.
 	table.relic_choice.visible = false
 	table.relic_choice._clear()
+	_unhold(table)
+
+
+func _check_drag_cancelled_on_pause(table: TableScreen) -> void:
+	# Esc with a card in hand. The pause panel takes the card back in the frame it opens,
+	# nothing follows the pointer while it is up or after RESUME, and the next click neither
+	# drops nor plays anything. The R key's confirm and the HUD MENU button take it the same
+	# way. Every state is read in the frame it is made.
+	var layer: CardLayer = table.card_layer
+	var engine: RulesEngine = table.engine
+	var at: Vector2 = _card_center(table, engine.tableau[6].back())
+	var move_count: int = engine.move_count
+	var held := _hold_at(table, at, true)
+	var view: CardView = held["views"][0]
+	_check(held["views"].size() == 1, "a press through the viewport picks the card up")
+	_check(view.position != held["rest"][0][0], "the card is in hand, mid-air")
+	_press_key(KEY_ESCAPE)
+	_check(table.overlay.visible and table.overlay.is_blocking(), "Esc opens the pause panel")
+	_check_card_let_go(table, held, "Esc with a card in hand")
+	_check(_pointer_moves(table, Vector2(120, 320)) == 0,
+		"no card follows the pointer while the pause panel is open")
+	_check(not _handler_takes_a_card(table),
+		"a press meant for the table picks nothing up under the pause panel")
+	_click_at(_overlay_button(table.overlay, "RESUME").get_global_rect().get_center())
+	_check(not table.overlay.visible, "RESUME closes the pause panel")
+	_check_card_let_go(table, held, "after RESUME")
+	_check(_pointer_moves(table, Vector2(100, 300)) == 0,
+		"no card follows a motion event after RESUME")
+	_click_at(Vector2(320, 330))
+	_check_card_let_go(table, held, "after the next click")
+	_check(engine.move_count == move_count,
+		"the next click plays nothing (move_count %d, was %d)" % [engine.move_count, move_count])
+	get_root().push_input(_left_press(at), true)
+	_check(layer._dragging == [view], "a press after RESUME picks the card up again")
+	_unhold(table)
+	held = _hold_at(table, at)
+	_press_key(KEY_R)
+	_check(table.overlay.visible and table.overlay._confirm_action.is_valid(),
+		"R opens the restart confirm")
+	_check_card_let_go(table, held, "R with a card in hand")
+	table.overlay._on_confirm_no()
+	_check(not table.overlay.visible, "NO closes the restart confirm")
+	held = _hold_at(table, at)
+	_click_at(_hud_button(table, "MENU").get_global_rect().get_center())
+	_check(table.overlay.visible and table.overlay.is_blocking(),
+		"a click on MENU opens the pause panel")
+	_check_card_let_go(table, held, "the MENU click with a card in hand")
+	table.overlay.hide_overlay()
+	_unhold(table)
+
+
+func _check_every_modal_cancels(table: TableScreen) -> void:
+	# Every panel the table can put up takes the cards in hand back in the frame it opens,
+	# whichever widget owns it, and lets the table's handler pick nothing up while it is up.
+	# The table is the one _check_fast_flips left: column 0 is a run of two face-up cards and
+	# the waste holds one, so a run, the waste top and a single tableau card each take turns.
+	var overlay: Overlay = table.overlay
+	var choice: RelicChoice = table.relic_choice
+	var engine: RulesEngine = table.engine
+	var run := RunState.new(3, 1)
+	var top: Card = engine.tableau[0].back()
+	var under: Card = engine.tableau[0][0]
+	var run_at: Vector2 = Layout.card_rect(table.card_layer.position_of(under)).position \
+		+ Vector2(20, 5)
+	var waste_at: Vector2 = _card_center(table, engine.waste.back())
+	var openers := {
+		"pause": func() -> void: overlay.show_pause(table.settings),
+		"run pause": func() -> void: overlay.show_run_pause(run),
+		"settings": func() -> void: overlay.show_settings(table.settings),
+		"confirm": func() -> void: overlay.show_confirm("RESTART THIS DEAL?"),
+		"win": func() -> void: overlay.show_win_classic(120),
+		"no moves": func() -> void: overlay.show_no_moves(),
+		"run over": func() -> void: overlay.show_run_over(run),
+		"floor intro": func() -> void: overlay.show_floor_intro(2, ["fog"]),
+		"relic peek": func() -> void: overlay.show_peek([top, top, top]),
+		"grave picker": func() -> void: overlay.show_grave_picker([top]),
+		"banner": func() -> void: overlay.show_banner("TEST"),
+		"relic choice": func() -> void: choice.open(["bat_wings", "seance", "rat_king"]),
+	}
+	var sources := {"pause": [run_at, 2], "run pause": [waste_at, 1], "win": [run_at, 2],
+		"run over": [waste_at, 1], "relic choice": [run_at, 2]}
+	for label in openers:
+		var source: Array = sources.get(label, [_card_center(table, top), 1])
+		var held := _hold_at(table, source[0])
+		var opener: Callable = openers[label]
+		opener.call()
+		_check(held["views"].size() == source[1], "%s: %d card(s) in hand" % [label, source[1]])
+		var open: bool = choice.visible if label == "relic choice" else overlay.is_blocking()
+		_check(open, "%s: the modal is open" % label)
+		_check_card_let_go(table, held, label)
+		_check(not _handler_takes_a_card(table), "%s: the handler picks nothing up" % label)
+		overlay.hide_overlay()
+		choice.visible = false
+		choice._clear()
+		_unhold(table)
+	# A new deal rebuilds every view: nothing of the old hand may survive it.
+	_hold_at(table, _card_center(table, top))
+	table.card_layer.setup(engine, false)
+	_check(table.card_layer._dragging.is_empty(), "a new deal leaves nothing in hand")
+	_unhold(table)
 
 
 func _check_run_pause_paint(table: TableScreen, app: App) -> void:
-	# The same guarantee on a Midnight Deck table, opened with Esc.
+	# The same guarantee on a Midnight Deck table, opened with Esc - here with a card in
+	# hand, which the run pause panel has to take back like the classic one.
 	app.start_run(RunState.new(3, 1))
 	await create_timer(DEAL_WAIT).timeout
+	var top: Card = table.engine.tableau[6].back()
+	var held := _hold_at(table, _card_center(table, top))
 	_press_table_escape(table)
 	_check(table.overlay.visible and table.run != null,
 		"Esc on a run opens the run pause panel")
+	_check_card_let_go(table, held, "Esc on a run with a card in hand")
 	_check_modal_topmost(table, table.overlay, table.overlay._panel.get_global_rect(),
 		"run pause")
 	_check_world_below_ui(table, "run pause open")
 	table.overlay.hide_overlay()
+	_unhold(table)
 
 
 func _check_ui_hidden_on_menu(table: TableScreen, app: App) -> void:
@@ -713,6 +835,121 @@ func _click_at(pos: Vector2) -> void:
 		event.pressed = pressed
 		event.position = pos
 		get_root().push_input(event, true)
+
+
+func _left_press(pos: Vector2) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = pos
+	return event
+
+
+func _motion_event(pos: Vector2) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = pos
+	event.global_position = pos
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return event
+
+
+func _press_key(keycode: Key) -> void:
+	# A key press through the viewport's real input path, down to the unhandled-key handlers.
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	get_root().push_input(event, true)
+
+
+# --- cards in hand -----------------------------------------------------------------------
+# Helpers that put cards in hand and read what a modal made of them. They end a hold the
+# way this suite always has (_dragging = [], sync), so the file also runs to its end unfixed.
+
+func _hold_at(table: TableScreen, at: Vector2, through_viewport := false) -> Dictionary:
+	# Picks up what lies under `at` - a card, or the run under a column's top - and drags it
+	# mid-air, through the viewport's input path or straight on the card layer. Records each
+	# card in hand as it rested: its view, position, z and place in the engine.
+	var layer: CardLayer = table.card_layer
+	var resting_z := {}
+	for id in layer.views:
+		resting_z[id] = layer.views[id].z_index
+	if through_viewport:
+		get_root().push_input(_left_press(at), true)
+	else:
+		layer.press_at(at)
+	var held := {"views": [], "rest": []}
+	for view in layer._dragging:
+		held["views"].append(view)
+		held["rest"].append([view.position, resting_z[view.card.id],
+			table.engine.locate(view.card.id)])
+	layer.drag_to(Vector2(320, 250))
+	return held
+
+
+func _unhold(table: TableScreen) -> void:
+	table.card_layer._dragging = []
+	table.card_layer.sync({}, false)
+
+
+func _card_center(table: TableScreen, card: Card) -> Vector2:
+	return Layout.card_rect(table.card_layer.position_of(card)).get_center()
+
+
+func _overlay_button(overlay: Overlay, text: String) -> PixelButton:
+	for child in overlay._content.get_children():
+		if child is PixelButton and child.label_text == text:
+			return child
+	return null
+
+
+func _check_card_let_go(table: TableScreen, held: Dictionary, label: String) -> void:
+	# What a modal has to leave behind, read in the frame it opened: nothing in hand, and
+	# every held card exactly where it was - its place in the engine, its position, its z.
+	var back := 0
+	for i in held["views"].size():
+		var view: CardView = held["views"][i]
+		var rest: Array = held["rest"][i]
+		if table.engine.locate(view.card.id) == rest[2] and view.position == rest[0] \
+				and view.z_index == rest[1]:
+			back += 1
+	var count: int = held["views"].size()
+	_check(count > 0, "%s: cards were in hand" % label)
+	_check(table.card_layer._dragging.is_empty(), "%s: no card is left in hand" % label)
+	_check(back == count, "%s: every held card is back where it was (%d of %d)"
+		% [label, back, count])
+
+
+func _pointer_moves(table: TableScreen, pos: Vector2) -> int:
+	# Offers `pos` to every path the pointer has - the viewport (a motion event), the table's
+	# handler, the card layer's follow step and drag_to - and returns how many card views
+	# moved. A headless run holds no button and its polled pointer stays at the origin, so
+	# the pushed event alone could not tell a held card from a free one.
+	var layer: CardLayer = table.card_layer
+	var before := {}
+	for id in layer.views:
+		before[id] = layer.views[id].position
+	var motion := _motion_event(pos)
+	get_root().push_input(motion, true)
+	table._unhandled_input(motion)
+	layer._process(0.0)
+	layer.drag_to(pos)
+	var moved := 0
+	for id in before:
+		moved += 1 if layer.views[id].position != before[id] else 0
+	return moved
+
+
+func _handler_takes_a_card(table: TableScreen) -> bool:
+	# Hands TableScreen's own _unhandled_input a press on column 0's top card - the way an
+	# event queued behind the one that opened a modal would reach it - and reports whether
+	# that press took a card. Cards already in hand stay there: press_at ignores the press.
+	var before: int = table.card_layer._dragging.size()
+	table._unhandled_input(_left_press(_card_center(table, table.engine.tableau[0].back())))
+	var taken := table.card_layer._dragging.size() > before
+	if before == 0:
+		_unhold(table)
+	return taken
 
 
 func _press_table_escape(table: TableScreen) -> void:

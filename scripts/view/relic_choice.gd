@@ -4,6 +4,7 @@ class_name RelicChoice extends Control
 # chosen one flies to the HUD.
 
 signal relic_picked(id: String)
+signal opened
 
 const SLOT_X0 := 140.0
 const SLOT_Y := 84.0
@@ -71,6 +72,8 @@ func open(choices: Array) -> void:
 		_build_slot(i, str(_choices[i]))
 	for i in _choices.size():
 		_reveal_slot(i)
+	# TableScreen answers by taking any cards in hand back.
+	opened.emit()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

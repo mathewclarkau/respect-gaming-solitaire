@@ -16,6 +16,7 @@ signal grave_picked(index: int)
 signal banner_done
 signal auto_requested
 signal undo_requested
+signal opened
 
 const PANEL_TEXTURE := "res://assets/ui/panel.png"
 const GOLD := Color("#F2B134")
@@ -275,6 +276,9 @@ func _prepare(alpha: float) -> void:
 	_new_deal_on_cancel = false
 	_dim.color = Color(0.07, 0.04, 0.12, alpha)
 	_dim.size = Vector2(640, 360)
+	# Every panel goes through here, so this is the one place that reports a modal opening.
+	# TableScreen answers by taking any cards in hand back.
+	opened.emit()
 
 
 func _clear() -> void:
