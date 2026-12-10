@@ -26,6 +26,8 @@ func _ready() -> void:
 
 
 func play(p_name: String) -> void:
+	if _headless():
+		return
 	var stream := _sfx(p_name)
 	if stream == null:
 		return
@@ -36,6 +38,8 @@ func play(p_name: String) -> void:
 
 
 func play_music(p_track: String) -> void:
+	if _headless():
+		return
 	var path := "res://assets/audio/music_%s.wav" % p_track
 	var stream := _music.stream as AudioStreamWAV
 	if stream == null or stream.resource_path != path:
@@ -58,6 +62,18 @@ func stop_music() -> void:
 
 func set_muted(flag: bool) -> void:
 	AudioServer.set_bus_mute(0, flag)
+
+
+func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+func _exit_tree() -> void:
+	stop_music()
+	for player in _players:
+		player.stop()
+		player.stream = null
+	_music.stream = null
 
 
 func _sfx(p_name: String) -> AudioStream:
