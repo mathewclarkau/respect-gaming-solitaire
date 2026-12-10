@@ -59,6 +59,7 @@ func _run() -> void:
 	await _check_abandon(table, app)
 	await _check_dusk_after_win(table, app)
 	await _check_escape_paths(table)
+	await _check_auto_complete_lock(table, app)
 
 
 func _check_deal_positions(table: TableScreen) -> void:
@@ -385,6 +386,31 @@ func _check_escape_paths(table: TableScreen) -> void:
 	_press_escape(overlay)
 	await process_frame
 	_check(exits[0] == 1, "Esc on the run-over panel exits the run")
+
+
+func _check_auto_complete_lock(table: TableScreen, app: App) -> void:
+	# A classic win reached through auto-complete: the table must stay locked through the
+	# cascade and behind the panel, exactly as it is after a win by hand.
+	app.start_classic()
+	await create_timer(DEAL_WAIT).timeout
+	var engine := RulesEngine.from_state(_near_win_state(Modifiers.new()))
+	table.engine = engine
+	table.card_layer.setup(engine, false)
+	await process_frame
+	table._do_auto_complete()
+	await create_timer(0.9).timeout
+	_check(engine.is_won(), "auto-complete wins the deal")
+	_check(not table.overlay.visible, "the win panel waits for the cascade")
+	_check(table._busy, "_busy stays set after an auto-complete win")
+	table._do_undo()
+	_check(engine.is_won(), "undo is refused while the win cascade runs")
+	var waited := 0.0
+	while not table.overlay.visible and waited < 8.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(table.overlay.visible, "the classic win panel opens after the cascade")
+	_check(table._busy, "the table stays locked behind the win panel")
+	# Leave the panel open for _check_win_panel_escape().
 
 
 func _press_escape(overlay: Overlay) -> void:

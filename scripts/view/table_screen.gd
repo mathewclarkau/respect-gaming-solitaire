@@ -462,11 +462,11 @@ func _do_auto_complete() -> void:
 	for move in plan:
 		_on_move(engine.play(move))
 		await get_tree().create_timer(0.12).timeout
+		# _on_win() has locked the table and owns it until the panel or the next deal.
 		if engine.is_won():
-			break
+			return
 	_busy = false
-	if not engine.is_won():
-		_after_move()
+	_after_move()
 
 
 func _process(delta: float) -> void:
