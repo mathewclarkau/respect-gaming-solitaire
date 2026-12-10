@@ -166,7 +166,8 @@ func show_peek(cards: Array) -> void:
 		rect.size = Vector2(40, 56)
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cards_root.add_child(rect)
-	_click_or_timer(floor_intro_done)
+	_advance_action = _noop
+	_auto_hide(2.5)
 
 
 func show_grave_picker(waste: Array) -> void:
@@ -315,6 +316,18 @@ func _settings_row(index: int, label_text: String, value_text: String, y: float)
 	_text_label(label_text, Vector2(4, y + 4), 160)
 	_new_button(value_text, Vector2(200, y), Vector2(96, 16),
 		_on_settings_cycle.bind(index))
+
+
+func _noop() -> void:
+	return
+
+
+func _auto_hide(seconds: float) -> void:
+	var token := _token
+	await get_tree().create_timer(seconds).timeout
+	if token != _token or not visible:
+		return
+	hide_overlay()
 
 
 func _click_or_timer(sig: Signal) -> void:

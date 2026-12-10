@@ -97,6 +97,7 @@ func _build_tree() -> void:
 	table.settings = settings
 	table.audio = audio
 	table.overlay.settings = settings
+	table.relic_choice.audio = audio
 	menu.classic_requested.connect(start_classic)
 	menu.run_requested.connect(_on_new_run_requested)
 	menu.resume_requested.connect(_on_resume_requested)

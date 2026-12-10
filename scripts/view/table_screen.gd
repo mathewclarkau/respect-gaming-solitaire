@@ -18,6 +18,7 @@ var hud: Hud
 var overlay: Overlay
 var fx: FxLayer
 var cascade: Cascade
+var relic_choice: RelicChoice
 
 var _background: Sprite2D
 var _slots: Node2D
@@ -76,6 +77,7 @@ func _build_tree() -> void:
 	card_layer.move_requested.connect(_on_table_move)
 	card_layer.card_clicked.connect(_on_card_clicked)
 	card_layer.move_rejected.connect(_on_move_rejected)
+	card_layer.face_down_clicked.connect(_on_face_down_clicked)
 	fx = FxLayer.new()
 	fx.name = "FxLayer"
 	world.add_child(fx)
@@ -89,9 +91,14 @@ func _build_tree() -> void:
 	hud.hint_pressed.connect(_do_hint)
 	hud.auto_pressed.connect(_do_auto_complete)
 	hud.menu_pressed.connect(_on_menu_pressed)
+	hud.relic_pressed.connect(_on_relic_action)
 	overlay = Overlay.new()
 	overlay.name = "Overlay"
 	add_child(overlay)
+	relic_choice = RelicChoice.new()
+	relic_choice.name = "RelicChoice"
+	relic_choice.audio = audio
+	add_child(relic_choice)
 
 
 func _connect_overlay() -> void:
@@ -104,6 +111,8 @@ func _connect_overlay() -> void:
 	overlay.undo_requested.connect(_do_undo)
 	overlay.banner_done.connect(_start_deal)
 	overlay.floor_intro_done.connect(_start_deal)
+	overlay.grave_picked.connect(_on_grave_picked)
+	relic_choice.relic_picked.connect(_on_relic_chosen)
 
 
 func _start_deal() -> void:
@@ -234,15 +243,21 @@ func _on_win() -> void:
 	cascade.start(won_cards)
 	await cascade.finished
 	var choices := run.on_deal_won(engine.xp, bonus)
-	if not choices.is_empty():
+	if choices.is_empty():
 		run.skip_relic()
-	run_progressed.emit(run)
-	_start_deal()
+		run_progressed.emit(run)
+		_floor_intro()
+		return
+	relic_choice.set_fly_target(hud.relic_slot_position(run.relics.size()))
+	relic_choice.open(choices)
 
 
-func _on_lost(_reason: String) -> void:
+func _on_lost(reason: String) -> void:
 	if run == null:
 		return
+	if reason.begins_with("DUSK"):
+		fx.flash(Color("#C8102E"), 0.5)
+		audio.play("drain")
 	if run.on_deal_lost():
 		run_progressed.emit(run)
 		overlay.show_banner("GARLIC WARD. THE FIRST LOSS IS FORGIVEN.")
@@ -359,6 +374,61 @@ func _do_undo() -> void:
 	_on_move(engine.undo())
 
 
+func _on_relic_action(id: String) -> void:
+	if _busy or _paused or engine == null:
+		return
+	if id == "third_eye":
+		var cards := engine.relic_peek_stock()
+		if cards.is_empty():
+			audio.play("error")
+			return
+		audio.play("reveal")
+		overlay.show_peek(cards)
+		hud.update(engine, run)
+	elif id == "mirror_deck":
+		card_layer.set_mirror_mode(true)
+		overlay.toast("PICK A FACE-DOWN CARD")
+	elif id == "grave_deal":
+		if engine.waste.size() > 1:
+			overlay.show_grave_picker(engine.waste)
+		else:
+			_on_move(engine.relic_grave_deal(-1))
+
+
+func _on_face_down_clicked(col: int, index: int) -> void:
+	if _busy or _paused or engine == null:
+		return
+	card_layer.set_mirror_mode(false)
+	_on_move(engine.relic_flip_face_down(col, index))
+	hud.update(engine, run)
+
+
+func _on_grave_picked(index: int) -> void:
+	if engine == null:
+		return
+	_on_move(engine.relic_grave_deal(index))
+	hud.update(engine, run)
+
+
+func _on_relic_chosen(id: String) -> void:
+	if run == null:
+		return
+	run.pick_relic(id)
+	run_progressed.emit(run)
+	_floor_intro()
+
+
+func _floor_intro() -> void:
+	var known: Array = []
+	if engine != null:
+		known = engine.mods.rules.duplicate()
+	var fresh: Array = []
+	for id in run.rules:
+		if not known.has(id):
+			fresh.append(id)
+	overlay.show_floor_intro(run.floor, fresh)
+
+
 func _do_hint() -> void:
 	if _busy or _paused or engine == null:
 		return
@@ -389,8 +459,16 @@ func _do_auto_complete() -> void:
 		_after_move()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_paused = overlay.is_blocking()
+	if engine == null or _busy or _paused or run == null:
+		return
+	if not engine.mods.has_rule("dusk") or engine.mods.dusk_limit <= 0.0:
+		return
+	var result := engine.tick(delta)
+	hud.set_timer(engine.mods.dusk_limit - engine.mods.dusk_elapsed)
+	if not result.is_empty():
+		_on_lost("DUSK. TIME IS UP.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
