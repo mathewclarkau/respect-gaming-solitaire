@@ -342,7 +342,7 @@ func _sync_face(card: Card, animate: bool) -> void:
 
 
 func _tableau_target(col: int, index: int) -> Vector2:
-	return Layout.tableau_position(col, index, col)
+	return Layout.tableau_position(col, index, _down_count(col, index))
 
 
 func _target_for(card: Card) -> Vector2:
