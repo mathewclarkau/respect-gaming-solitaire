@@ -44,6 +44,7 @@ func _run() -> void:
 	get_root().add_child(scene)
 	await process_frame
 	var app: App = scene
+	_check_boot_menu(app)
 	app.start_classic()
 	await create_timer(DEAL_WAIT).timeout
 	var table: TableScreen = app.table
@@ -61,6 +62,22 @@ func _run() -> void:
 	await _check_escape_paths(table)
 	await _check_auto_complete_lock(table, app)
 	await _check_win_panel_escape(table)
+
+
+func _check_boot_menu(app: App) -> void:
+	# Boot state: the title screen is up, nothing is open over it, and the menu's overlay already
+	# holds the app settings (the table's overlay is handed them the same way). The settings
+	# panel has exactly one opener on the menu: its SETTINGS button.
+	var overlay: Overlay = app.menu.overlay
+	_check(app.menu.visible and not app.table.visible, "the menu is the screen shown at boot")
+	_check(not overlay.visible, "the menu overlay is closed at boot")
+	_check(not overlay.is_blocking(), "the menu overlay does not block the menu at boot")
+	_check(overlay.settings == app.settings, "the menu overlay was handed the app settings")
+	app._on_menu_settings()
+	_check(overlay.visible and overlay.settings == app.settings,
+		"the menu SETTINGS button is what opens the settings panel")
+	overlay._on_back()
+	_check(not overlay.visible, "BACK closes the menu settings panel")
 
 
 func _check_deal_positions(table: TableScreen) -> void:
