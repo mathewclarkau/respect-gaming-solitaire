@@ -1,0 +1,13 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+build/
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tools
+__pycache__/
+*.pyc
