@@ -12,6 +12,8 @@ func _init() -> void:
 	_test_foundation_and_win()
 	_test_undo()
 	_test_relics()
+	_test_floor_rules()
+	_test_run_state()
 	_finish()
 
 
@@ -341,3 +343,145 @@ func _prepare_win(mods: Modifiers) -> RulesEngine:
 			piles[suit].append(_card_id(suit, rank))
 		cols[suit] = [_card_id(suit, 13)]
 	return _engine(cols, piles, [], [], mods)
+
+
+func _test_floor_rules() -> void:
+	var cursed_mods := Modifiers.new()
+	cursed_mods.rules = ["cursed_stock"]
+	cursed_mods.cursed_limit = 3
+	var cursed := RulesEngine.new()
+	cursed.setup(42, 1, cursed_mods)
+	_check(cursed.mods.cursed_limit == 3, "cursed_stock sets the redeal limit")
+	for i in 24:
+		cursed.draw()
+	var last := {}
+	for i in 3:
+		last = cursed.draw()
+		for j in 24:
+			cursed.draw()
+	_check(cursed.redeal_count == 3, "cursed_stock allows exactly three redeals")
+	_check(last["events"].has("cursed_empty"), "the last redeal reports cursed_empty")
+	_check(not cursed.can_draw(), "a cursed stock with no redeal left cannot draw")
+	_check(cursed.draw()["events"].has("cursed_empty"),
+		"a blocked draw still reports cursed_empty")
+	var hex_mods := Modifiers.new()
+	hex_mods.rules = ["hexed_suits"]
+	hex_mods.hexed_suit = Card.Suit.HEART
+	var seven_h := _card_id(Card.Suit.HEART, 7)
+	var eight_s := _card_id(Card.Suit.SPADE, 8)
+	var hex_cols := _empty_cols()
+	hex_cols[0] = [seven_h]
+	hex_cols[1] = [eight_s]
+	var hex_piles := _empty_piles()
+	for rank in range(1, 7):
+		hex_piles[Card.Suit.HEART].append(_card_id(Card.Suit.HEART, rank))
+	var hexed := _engine(hex_cols, hex_piles, [], [], hex_mods)
+	_check(not hexed.can_move_tableau(0, 0, 1),
+		"a hexed suit will not stack on the tableau")
+	_check(not hexed.can_move_tableau(0, 0, 2),
+		"a hexed suit will not fill an empty column")
+	_check(hexed.can_move_to_foundation(RulesEngine.Zone.TABLEAU, 0),
+		"a hexed suit still reaches its foundation")
+	var dusk_mods := Modifiers.new()
+	dusk_mods.rules = ["dusk"]
+	dusk_mods.dusk_limit = 600.0
+	var dusk := RulesEngine.new()
+	dusk.setup(42, 1, dusk_mods)
+	_check(dusk.tick(599.0).is_empty(), "dusk does not fire early")
+	var dusk_result := dusk.tick(2.0)
+	_check(dusk_result["events"].has("dusk_timeout"), "dusk fires when the clock runs out")
+	_check(dusk.mods.dusk_expired, "the expired flag sticks")
+	var vamp_mods := Modifiers.new()
+	vamp_mods.rules = ["vampire"]
+	var vamp_moves := _vampire_moves()
+	var vamp := _vampire_engine(vamp_mods)
+	var plain := _vampire_engine(Modifiers.new())
+	var vamp_last := {}
+	var plain_last := {}
+	for i in 3:
+		vamp_last = vamp.play(vamp_moves[i])
+		plain_last = plain.play(vamp_moves[i])
+	_check(vamp_last["events"].has("vampire_drain"), "the third move triggers the vampire")
+	_check(int(vamp_last["xp_delta"]) == int(plain_last["xp_delta"]) - 5,
+		"the vampire drains exactly 5 XP")
+	var fog_mods := Modifiers.new()
+	fog_mods.rules = ["fog"]
+	var hidden := []
+	for i in 6:
+		hidden.append(_card_id(Card.Suit.CLUB, i + 2))
+	var fog_cols := _empty_cols()
+	fog_cols[0] = [hidden[0], hidden[1]]
+	fog_cols[1] = [hidden[2], hidden[3]]
+	fog_cols[2] = [hidden[4], hidden[5]]
+	fog_cols[3] = [_card_id(Card.Suit.SPADE, 12)]
+	var fog_face := {}
+	for id in hidden:
+		fog_face[id] = false
+	var fog_waste := [_card_id(Card.Suit.HEART, 9), _card_id(Card.Suit.DIAMOND, 4)]
+	var fog := _engine(fog_cols, _empty_piles(), [], fog_waste, fog_mods, fog_face)
+	var before := _face_down_ids(fog)
+	var fog_result := fog.draw()
+	_check(fog_result["events"].has("fog"), "Fog fires on a redeal")
+	_check(fog_result["fogged"].size() == 6, "Fog relocates all six face-down cards")
+	_check(_face_down_ids(fog) == before, "the fogged multiset is unchanged")
+
+
+func _vampire_moves() -> Array:
+	return [
+		{"kind": "tableau_to_tableau", "from_col": 0, "from_index": 0, "to_col": 1},
+		{"kind": "tableau_to_tableau", "from_col": 1, "from_index": 0, "to_col": 2},
+		{"kind": "tableau_to_tableau", "from_col": 2, "from_index": 0, "to_col": 3},
+	]
+
+
+func _vampire_engine(mods: Modifiers) -> RulesEngine:
+	var cols := _empty_cols()
+	cols[0] = [_card_id(Card.Suit.DIAMOND, 7)]
+	cols[1] = [_card_id(Card.Suit.SPADE, 8)]
+	cols[2] = [_card_id(Card.Suit.HEART, 9)]
+	cols[3] = [_card_id(Card.Suit.SPADE, 10)]
+	return _engine(cols, _empty_piles(), [], [], mods)
+
+
+func _face_down_ids(engine: RulesEngine) -> Array:
+	var out := []
+	for c in 7:
+		for card in engine.tableau[c]:
+			if not card.face_up:
+				out.append(card.id)
+	out.sort()
+	return out
+
+
+func _test_run_state() -> void:
+	var run := RunState.new(7, 1)
+	_check(run.floor == 1, "a new run starts on floor 1")
+	_check(run.deal_mods().rules.is_empty(), "floor 1 has no floor rules")
+	var choices := run.on_deal_won(100, 100)
+	_check(run.phase == RunState.Phase.RELIC_CHOICES, "a win opens the relic choice")
+	_check(run.xp_run == 200, "the win banks deal XP plus the floor bonus")
+	_check(choices.size() == 3, "three relics are offered")
+	var unique := {}
+	for id in choices:
+		unique[id] = true
+		_check(not run.relics.has(id), "an owned relic is never offered again")
+	_check(unique.size() == 3, "the offered relics are distinct")
+	run.pick_relic(choices[0])
+	_check(run.floor == 2, "picking a relic advances the floor")
+	_check(run.rules.size() == 2, "floor 2 adds two floor rules")
+	_check(run.phase == RunState.Phase.DEAL, "picking a relic deals the next floor")
+	var loss := RunState.new(7, 1)
+	_check(not loss.on_deal_lost(), "a loss without Garlic Ward ends the run")
+	_check(loss.phase == RunState.Phase.RUN_OVER, "the run is over after a loss")
+	var garlic := RunState.new(7, 1)
+	garlic.relics = ["garlic_ward"]
+	_check(garlic.on_deal_lost(), "Garlic Ward forgives the first loss")
+	_check(garlic.floor == 1, "the forgiven loss keeps the floor")
+	_check(garlic.deal_attempt == 1, "the forgiven loss bumps the deal attempt")
+	_check(not garlic.on_deal_lost(), "Garlic Ward only works once")
+	var copy := RunState.from_dict(run.to_dict())
+	_check(copy.floor == run.floor, "run floor round-trips")
+	_check(copy.xp_run == run.xp_run, "run XP round-trips")
+	_check(copy.relics == run.relics, "run relics round-trip")
+	_check(copy.rules == run.rules, "run rules round-trip")
+	_check(copy.phase == run.phase, "run phase round-trips")
