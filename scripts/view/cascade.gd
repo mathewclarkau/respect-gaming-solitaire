@@ -16,6 +16,16 @@ var _time := 0.0
 var _running := false
 
 
+func reset() -> void:
+	# The last _draw stays painted on a CanvasItem until a new draw is queued;
+	# a finished cascade must not leave its frozen card trail over a new deal.
+	_running = false
+	_cards.clear()
+	_trail.clear()
+	_time = 0.0
+	queue_redraw()
+
+
 func start(cards: Array) -> void:
 	_cards = []
 	_trail = []

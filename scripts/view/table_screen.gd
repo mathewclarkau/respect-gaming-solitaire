@@ -152,6 +152,7 @@ func _start_deal() -> void:
 	hud.update(engine, run)
 	overlay.hide_overlay()
 	_busy = true
+	cascade.reset()
 	audio.play("shuffle")
 	card_layer.deal_in()
 

@@ -379,6 +379,12 @@ func _check_dusk_after_win(table: TableScreen, app: App) -> void:
 	await create_timer(6.4).timeout
 	table.relic_choice.visible = false
 	table.overlay.hide_overlay()
+	_check(table.cascade._trail.size() > 0,
+		"the cascade keeps its card backdrop behind the win panel")
+	table._start_deal()
+	await create_timer(DEAL_WAIT).timeout
+	_check(table.cascade._trail.is_empty(),
+		"a new deal clears the cascade trail (victory cards do not bleed into the next run)")
 
 
 func _check_escape_paths(table: TableScreen) -> void:
