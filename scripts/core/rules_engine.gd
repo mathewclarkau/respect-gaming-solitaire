@@ -195,6 +195,8 @@ func locate(card_id: int) -> Dictionary:
 func tick(delta: float) -> Dictionary:
 	if not mods.has_rule("dusk") or mods.dusk_limit <= 0.0 or mods.dusk_expired:
 		return {}
+	if is_won():
+		return {}
 	mods.dusk_elapsed += delta
 	if mods.dusk_elapsed < mods.dusk_limit:
 		return {}

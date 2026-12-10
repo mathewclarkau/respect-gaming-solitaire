@@ -467,6 +467,8 @@ func _process(delta: float) -> void:
 		return
 	if not engine.mods.has_rule("dusk") or engine.mods.dusk_limit <= 0.0:
 		return
+	if engine.is_won():
+		return
 	var result := engine.tick(delta)
 	hud.set_timer(engine.mods.dusk_limit - engine.mods.dusk_elapsed)
 	if not result.is_empty():
