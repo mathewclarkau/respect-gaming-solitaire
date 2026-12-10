@@ -12,10 +12,10 @@ var _root: Control
 
 
 func _ready() -> void:
-	_build_tree()
 	settings = Settings.new()
 	settings.load()
 	run_data = Persist.load_run_data()
+	_build_tree()
 	apply_settings()
 	show_menu()
 
@@ -94,6 +94,9 @@ func _build_tree() -> void:
 	audio = GameAudio.new()
 	audio.name = "GameAudio"
 	add_child(audio)
+	table.settings = settings
+	table.audio = audio
+	table.overlay.settings = settings
 	menu.classic_requested.connect(start_classic)
 	menu.run_requested.connect(_on_new_run_requested)
 	menu.resume_requested.connect(_on_resume_requested)
