@@ -11,6 +11,7 @@ func _init() -> void:
 	_test_tableau_rules()
 	_test_foundation_and_win()
 	_test_undo()
+	_test_relics()
 	_finish()
 
 
@@ -216,3 +217,127 @@ func _test_undo() -> void:
 	_check(after["face_up"] == before["face_up"], "undo restores the face-up map")
 	_check(engine.xp == maxi(0, pre_xp - 10), "undo costs 10 XP")
 	_check(engine.undo().is_empty(), "undo on an empty stack is rejected")
+
+
+func _test_relics() -> void:
+	var king_s := _card_id(Card.Suit.SPADE, 13)
+	var king_h := _card_id(Card.Suit.HEART, 13)
+	var ace_d := _card_id(Card.Suit.DIAMOND, 1)
+	var five_c := _card_id(Card.Suit.CLUB, 5)
+	var king_cols := _empty_cols()
+	king_cols[0] = [king_s]
+	king_cols[1] = [king_h]
+	var king_move := {"kind": "tableau_to_tableau", "from_col": 0, "from_index": 0,
+		"to_col": 1}
+	var plain := _engine(king_cols, _empty_piles(), [], [], Modifiers.new())
+	_check(plain.play(king_move).is_empty(), "king-on-king needs the Rat King relic")
+	var rat_mods := Modifiers.new()
+	rat_mods.relics["rat_king"] = true
+	var rat := _engine(king_cols, _empty_piles(), [], [], rat_mods)
+	var rat_result := rat.play(king_move)
+	_check(rat_result["events"].has("rat_power"), "Rat King allows one king-on-king")
+	_check(rat.mods.uses_of("rat_king") == 1, "the Rat King use is counted")
+	var spent_mods := Modifiers.new()
+	spent_mods.relics["rat_king"] = true
+	spent_mods.uses["rat_king"] = 1
+	var spent := _engine(king_cols, _empty_piles(), [], [], spent_mods)
+	_check(spent.play(king_move).is_empty(), "a spent Rat King is refused")
+	var ace_cols := _empty_cols()
+	ace_cols[0] = [ace_d]
+	ace_cols[1] = [five_c]
+	var ace_move := {"kind": "tableau_to_tableau", "from_col": 0, "from_index": 0,
+		"to_col": 1}
+	var plain_ace := _engine(ace_cols, _empty_piles(), [], [], Modifiers.new())
+	_check(plain_ace.play(ace_move).is_empty(), "an Ace on a 5 needs Fanged Ace")
+	var fang_mods := Modifiers.new()
+	fang_mods.relics["fanged_ace"] = true
+	var fang := _engine(ace_cols, _empty_piles(), [], [], fang_mods)
+	var ace_result := fang.play(ace_move)
+	_check(ace_result["events"].has("ace_power"), "Fanged Ace fires its event")
+	_check(fang.mods.uses_of("fanged_ace") == 1, "Fanged Ace use is counted")
+	fang.mods.reset_deal()
+	_check(fang.mods.uses_of("fanged_ace") == 1, "Fanged Ace survives reset_deal")
+	var coffin_mods := Modifiers.new()
+	coffin_mods.relics["coffin_double"] = true
+	var coffin := _prepare_win(coffin_mods)
+	var coffin_last := {}
+	for suit in 4:
+		coffin_last = coffin.play({"kind": "tableau_to_foundation", "from_col": suit,
+			"to_pile": suit})
+	_check(int(coffin_last["xp_delta"]) == 210, "Coffin Double pays 200 for a stack")
+	var moon_mods := Modifiers.new()
+	moon_mods.blood_moon = true
+	var moon_piles := _empty_piles()
+	moon_piles[0] = [_card_id(Card.Suit.SPADE, 1)]
+	var moon_cols := _empty_cols()
+	moon_cols[0] = [_card_id(Card.Suit.SPADE, 2)]
+	var moon := _engine(moon_cols, moon_piles, [], [], moon_mods)
+	var moon_result := moon.play({"kind": "tableau_to_foundation", "from_col": 0,
+		"to_pile": 0})
+	_check(int(moon_result["xp_delta"]) == 15, "Blood Moon pays 15 for a foundation card")
+	var eye_mods := Modifiers.new()
+	eye_mods.relics["third_eye"] = true
+	var eye := RulesEngine.new()
+	eye.setup(42, 1, eye_mods)
+	var expected := [eye.stock[eye.stock.size() - 1], eye.stock[eye.stock.size() - 2],
+		eye.stock[eye.stock.size() - 3]]
+	var peeked := eye.relic_peek_stock()
+	_check(peeked == expected, "Third Eye peeks the next three stock cards")
+	_check(eye.relic_peek_stock().is_empty(), "Third Eye is once per deal")
+	var mirror_mods := Modifiers.new()
+	mirror_mods.relics["mirror_deck"] = true
+	var seven_d := _card_id(Card.Suit.DIAMOND, 7)
+	var mirror_cols := _empty_cols()
+	mirror_cols[0] = [seven_d]
+	var mirror := _engine(mirror_cols, _empty_piles(), [], [], mirror_mods, {seven_d: false})
+	var flip := mirror.relic_flip_face_down(0, 0)
+	_check(int(flip.get("xp_delta", 0)) == 5, "Mirror Deck pays 5 XP for the flip")
+	_check(mirror.tableau[0][0].face_up, "Mirror Deck flips the card face up")
+	_check(mirror.relic_flip_face_down(0, 0).is_empty(), "Mirror Deck is once per deal")
+	var grave_mods := Modifiers.new()
+	grave_mods.relics["grave_deal"] = true
+	var grave := RulesEngine.new()
+	grave.setup(42, 1, grave_mods)
+	grave.draw()
+	var drawn: Card = grave.waste.back()
+	var grave_result := grave.relic_grave_deal(-1)
+	_check(grave.stock.back() == drawn, "Grave Deal returns the waste top to the stock")
+	_check(grave_result["events"].has("grave"), "Grave Deal fires its event")
+	_check(grave.relic_grave_deal(-1).is_empty(), "Grave Deal is once per deal")
+	var seance_mods := Modifiers.new()
+	seance_mods.relics["seance"] = true
+	var seance := RulesEngine.new()
+	seance.setup(42, 1, seance_mods)
+	for i in 24:
+		seance.draw()
+	seance.draw()
+	_check(seance.seance_top == seance.stock.back(), "Seance reveals the stock top on redeal")
+	var no_seance := RulesEngine.new()
+	no_seance.setup(42, 1, Modifiers.new())
+	for i in 24:
+		no_seance.draw()
+	no_seance.draw()
+	_check(no_seance.seance_top == null, "no Seance means no reveal")
+	var bat_mods := Modifiers.new()
+	bat_mods.relics["bat_wings"] = true
+	var bat := RulesEngine.new()
+	bat.setup(7, 1, bat_mods)
+	for i in 2:
+		var moves := bat.all_legal_moves()
+		if moves.is_empty():
+			break
+		bat.play(moves[0])
+	var first_undo := bat.undo()
+	_check(int(first_undo.get("xp_delta", -1)) == 0, "the first Bat Wings undo is free")
+	var second_undo := bat.undo()
+	_check(int(second_undo.get("xp_delta", 0)) == -10, "the second undo costs 10 XP")
+
+
+func _prepare_win(mods: Modifiers) -> RulesEngine:
+	var piles := _empty_piles()
+	var cols := _empty_cols()
+	for suit in 4:
+		for rank in range(1, 13):
+			piles[suit].append(_card_id(suit, rank))
+		cols[suit] = [_card_id(suit, 13)]
+	return _engine(cols, piles, [], [], mods)
