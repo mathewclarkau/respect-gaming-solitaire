@@ -1,6 +1,19 @@
 # respect-solitaire generated assets
 # python 3.14.9
 # pillow 13.0.0
+a6cbabaeff10881a604efe94840fe87ea5cc349b240a828ddaa9c6917275309e  ./audio/music_classic.wav
+5d5acf0d3e5d59c66b370a372ea6f9dca998724b42ad7389bfb883837e08b0cd  ./audio/music_midnight.wav
+60c99029402ff23a66ed8c085edbdbd7e90748d61daa78db2b170b6441f457c1  ./audio/sfx_click.wav
+b90d9edc5775f7955848f7398196935c35701e12ba03c429851cbc58b9fcf29c  ./audio/sfx_drain.wav
+0354cedffc54816652431e87786ce445a9c6b7c15f14b17a5fcefbce5799a5ae  ./audio/sfx_error.wav
+f25d8ca8d36f8ce2b600792cd6745720f343f91de4828356387bdb1b541c5346  ./audio/sfx_flip.wav
+26f64413063989747beeb20113c768d87bee36d89281719f57d2b2dd907e79bc  ./audio/sfx_foundation.wav
+53db66390ae10ba8e83990620b4bb00c3e8e1dce6011c9c0dbd2daba7c559665  ./audio/sfx_hint.wav
+7f7b3e3974e67f1ebf9dad2c68c7feec7a53c31dd32fd4d37b47540b8dbbb3b6  ./audio/sfx_move.wav
+c04ec7df6c6168fdc3a95e8beb20e8b251663c21548912f3080fbb6204528605  ./audio/sfx_reveal.wav
+6f790391843932c04c55eab70fffb28904221ca1003a05afa98aa61c0fe4c517  ./audio/sfx_shuffle.wav
+e035495082ca13034a2cae7e4cc410439301cadcb3303c7fbcf3b9e19fa23d41  ./audio/sfx_undo.wav
+c94d3e5dd8efffc3ea9ce9f9f1beaed8b9bb1aac3ddbd42093d704145cec2402  ./audio/sfx_win.wav
 c9ec4be1727163350bf587c760168f5a3b3f50b07b2bcf2f825a17db650287d9  ./cards/back_classic.png
 dcd7dd048bf6ea9cd76ddf998d519aa23f326156796318077e972109184a2533  ./cards/back_midnight.png
 1e2d3c81022f1f36cb8ec8c79d98040e334da4d441747a3508f252bbcbc13db4  ./cards/card_empty.png
