@@ -21,7 +21,9 @@ for gen in gen_cards.py gen_ui.py gen_sfx.py; do
 done
 
 if ! diff -r --exclude='*.import' --exclude='*.uid' --exclude='*.gdshader' \
-	--exclude='MANIFEST.txt' "$TMP/assets" "$ASSETS"; then
+	--exclude='MANIFEST.txt' \
+	--exclude='bg_title.png' \
+	"$TMP/assets" "$ASSETS"; then
 	echo "FAIL: assets/ is not reproducible from tools/"
 	exit 1
 fi

@@ -71,20 +71,12 @@ func _process(delta: float) -> void:
 
 func _build_background() -> void:
 	var background := Sprite2D.new()
-	background.texture = load("res://assets/ui/bg_midnight.png")
+	background.texture = load("res://assets/ui/bg_title.png")
 	background.centered = false
 	background.position = Vector2.ZERO
 	add_child(background)
-	var moon := Sprite2D.new()
-	moon.texture = load("res://assets/ui/moon.png")
-	moon.centered = false
-	moon.position = Vector2(560, 296)
-	moon.modulate = Color(1, 1, 1, 0.85)
-	add_child(moon)
-	var pulse := create_tween()
-	pulse.set_loops()
-	pulse.tween_property(moon, "modulate:a", 1.0, 1.0)
-	pulse.tween_property(moon, "modulate:a", 0.85, 1.0)
+	# The title art carries its own baked moon; the old pulsing moon sprite
+	# was retired when the diffusion-sourced background landed.
 
 
 func _build_title() -> void:
