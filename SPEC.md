@@ -164,5 +164,13 @@ Toolchain paths on the build box:
 2. Spider + Freecell as mode expansions.
 3. More relics/floor rules, seasonal events **without** FOMO mechanics (events persist
    forever once released — no "you missed it").
-4. Brand site + Patreon launch.
-5. Steam page (free game with optional supporter DLC? — decide with care; never gate).
+4. **v1.1 — H3-Image menu/key art pass** (operator-side, local ComfyUI): title background,
+   mode-select splash, relic-pickup vignette, Patreon/itch key art. Diffusion renders are
+   pixel-quantised (downscale + snap to the purple/crimson/gold palette) to sit in the
+   8-bit look. In-game card/table/UI sprites STAY procedural (PIL) — diffusion can't hold
+   the frame-consistency a 52-card deck needs, and A5 reproducibility applies to sprites
+   only. Charter note: locally generated = no third-party assets, so A7's asset rule holds;
+   assets ship as committed PNGs rather than script-regenerable output. Once a look is
+   approved, its prompt is reused VERBATIM for all remaining pieces (style consistency).
+5. Brand site + Patreon launch.
+6. Steam page (free game with optional supporter DLC? — decide with care; never gate).
