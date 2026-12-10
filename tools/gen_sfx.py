@@ -175,61 +175,6 @@ SFX = {
 }
 
 
-def track(progression, bpm, lead_kind, lead_duty, lead_pattern, pad_kind=None,
-          hats=False, vibrato=0.0, rng=None):
-    """Four bars of 4/4, filling exactly 4 bars so the loop has no trailing silence."""
-    beat = 60.0 / bpm
-    bar = beat * 4
-    total = int(round(bar * 4 * SAMPLE_RATE))
-    buffer = [0.0] * total
-    for bar_index, chord in enumerate(progression):
-        root, third, fifth = (NOTE[name] for name in chord)
-        start = int(round(bar_index * bar * SAMPLE_RATE))
-        if pad_kind is not None:
-            for freq in (root / 2.0, third / 2.0, fifth / 2.0):
-                pad = voice(pad_kind, freq, bar, 0.055, 0.5, rng)
-                mix_into(buffer, pad, start)
-        bass_step = int(round(beat / 2.0 * SAMPLE_RATE))
-        bass = voice("triangle", root / 2.0, beat / 2.0, 0.17, 0.5, rng)
-        for step in range(8):
-            mix_into(buffer, bass, start + step * bass_step)
-        pattern = lead_pattern(root, third, fifth)
-        cursor = start
-        for freq, dur in pattern:
-            lead = voice(lead_kind, freq, dur, 0.16, lead_duty, rng, vibrato=vibrato)
-            mix_into(buffer, lead, cursor)
-            cursor += int(round(dur * SAMPLE_RATE))
-        if hats:
-            hat = voice("noise", 1.0, 0.035, 0.055, 0.5, rng)
-            for off in (0.5, 1.5, 2.5, 3.5):
-                mix_into(buffer, hat, start + int(round(off * beat * SAMPLE_RATE)))
-    return buffer
-
-
-def classic_pattern(root, third, fifth):
-    quarter = 0.6
-    return [(root, quarter), (third, quarter), (fifth, quarter), (third * 2, quarter)]
-
-
-def midnight_pattern(root, third, fifth):
-    eighth = 60.0 / 92.0 / 2.0
-    return [(root * 2, eighth), (third * 2, eighth), (fifth * 2, eighth),
-            (third * 2, eighth), (root * 2, eighth), (fifth * 2, eighth),
-            (third * 2, eighth), (root * 2, eighth)]
-
-
-def music_classic(rng):
-    return track([("C3", "E3", "G3"), ("A2", "C3", "E3"), ("F3", "A3", "C4"),
-                  ("G3", "B3", "D4")], 100.0, "square", 0.5, classic_pattern,
-                 hats=True, rng=rng)
-
-
-def music_midnight(rng):
-    return track([("A2", "C3", "E3"), ("F3", "A3", "C4"), ("D3", "F3", "A3"),
-                  ("E3", "G#3", "B3")], 92.0, "square", 0.25, midnight_pattern,
-                 pad_kind="sine", vibrato=0.006, rng=rng)
-
-
 def write_wav(path, samples):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     frames = bytearray()
@@ -252,9 +197,7 @@ def main():
     audio = os.path.join(args.out, "audio")
     for name in SFX:
         write_wav(os.path.join(audio, "sfx_%s.wav" % name), SFX[name](rng))
-    write_wav(os.path.join(audio, "music_classic.wav"), music_classic(rng))
-    write_wav(os.path.join(audio, "music_midnight.wav"), music_midnight(rng))
-    print("gen_sfx: %d SFX + 2 music loops -> %s" % (len(SFX), args.out))
+    print("gen_sfx: %d SFX -> %s" % (len(SFX), args.out))
 
 
 if __name__ == "__main__":

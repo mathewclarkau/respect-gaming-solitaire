@@ -1,8 +1,6 @@
 # respect-solitaire generated assets
 # python 3.14.9
 # pillow 13.0.0
-a6cbabaeff10881a604efe94840fe87ea5cc349b240a828ddaa9c6917275309e  ./audio/music_classic.wav
-5d5acf0d3e5d59c66b370a372ea6f9dca998724b42ad7389bfb883837e08b0cd  ./audio/music_midnight.wav
 60c99029402ff23a66ed8c085edbdbd7e90748d61daa78db2b170b6441f457c1  ./audio/sfx_click.wav
 b90d9edc5775f7955848f7398196935c35701e12ba03c429851cbc58b9fcf29c  ./audio/sfx_drain.wav
 0354cedffc54816652431e87786ce445a9c6b7c15f14b17a5fcefbce5799a5ae  ./audio/sfx_error.wav

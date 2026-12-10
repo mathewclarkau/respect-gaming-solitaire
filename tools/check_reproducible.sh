@@ -23,6 +23,8 @@ done
 if ! diff -r --exclude='*.import' --exclude='*.uid' --exclude='*.gdshader' \
 	--exclude='MANIFEST.txt' \
 	--exclude='bg_title.png' \
+	--exclude='music_classic.ogg' \
+	--exclude='music_midnight.ogg' \
 	"$TMP/assets" "$ASSETS"; then
 	echo "FAIL: assets/ is not reproducible from tools/"
 	exit 1
