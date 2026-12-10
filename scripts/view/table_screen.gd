@@ -105,7 +105,6 @@ func _connect_overlay() -> void:
 	overlay.resume_requested.connect(_on_resume)
 	overlay.restart_requested.connect(_restart_deal)
 	overlay.exit_requested.connect(_on_overlay_exit)
-	overlay.confirm_yes.connect(_restart_deal)
 	overlay.win_new_deal.connect(_restart_deal)
 	overlay.win_exit.connect(_on_win_exit)
 	overlay.undo_requested.connect(_do_undo)
@@ -511,7 +510,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_do_auto_complete()
 	elif event.keycode == KEY_R and not is_roguelike:
 		get_viewport().set_input_as_handled()
-		overlay.show_confirm("RESTART THIS DEAL?")
+		overlay.show_confirm("RESTART THIS DEAL?", _restart_deal)
 	elif event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_on_menu_pressed()
