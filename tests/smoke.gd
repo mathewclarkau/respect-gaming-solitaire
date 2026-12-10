@@ -504,6 +504,13 @@ func _test_persistence() -> void:
 	_check(run_data.has("best_run"), "run data has best_run")
 	_check(run_data.has("total_xp"), "run data has total_xp")
 	_check(run_data.has("run"), "run data has run")
+	var backup := ""
+	var had_settings := FileAccess.file_exists(Persist.SETTINGS_PATH)
+	if had_settings:
+		var existing := FileAccess.open(Persist.SETTINGS_PATH, FileAccess.READ)
+		if existing != null:
+			backup = existing.get_as_text()
+			existing.close()
 	var settings := Settings.new()
 	settings.scale = 3
 	settings.draw_mode = 3
@@ -516,3 +523,10 @@ func _test_persistence() -> void:
 	_check(reloaded.draw_mode == 3, "settings draw mode persists")
 	_check(reloaded.muted, "settings mute persists")
 	_check(reloaded.fullscreen, "settings fullscreen persists")
+	if had_settings:
+		var restore := FileAccess.open(Persist.SETTINGS_PATH, FileAccess.WRITE)
+		if restore != null:
+			restore.store_string(backup)
+			restore.close()
+	else:
+		DirAccess.remove_absolute(Persist.SETTINGS_PATH)
