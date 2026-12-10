@@ -74,10 +74,13 @@ func deal_in() -> void:
 func sync(result: Dictionary, animate: bool) -> void:
 	if views.is_empty():
 		return
+	var faced := {}
 	for card in result.get("moved", []):
 		var view: CardView = views.get(card.id)
 		if view == null:
 			continue
+		faced[card.id] = true
+		_sync_face(card, animate)
 		view.z_index = 1000
 		var target := _target_for(card)
 		if animate:
@@ -85,13 +88,11 @@ func sync(result: Dictionary, animate: bool) -> void:
 		else:
 			view.position = target
 	for card in result.get("flipped", []):
-		var view: CardView = views.get(card.id)
-		if view != null:
-			view.set_face_up(true, animate)
+		faced[card.id] = true
+		_sync_face(card, animate)
 	for card in result.get("hidden", []):
-		var view: CardView = views.get(card.id)
-		if view != null:
-			view.set_face_up(false, animate)
+		faced[card.id] = true
+		_sync_face(card, animate)
 	for card in result.get("fogged", []):
 		var view: CardView = views.get(card.id)
 		if view == null:
@@ -104,12 +105,13 @@ func sync(result: Dictionary, animate: bool) -> void:
 	for id in views:
 		var view: CardView = views[id]
 		var target := _target_for(view.card)
-		if view.position.distance_to(target) < 0.5:
-			continue
-		if animate:
-			view.create_tween().tween_property(view, "position", target, 0.15)
-		else:
-			view.position = target
+		if view.position.distance_to(target) >= 0.5:
+			if animate:
+				view.create_tween().tween_property(view, "position", target, 0.15)
+			else:
+				view.position = target
+		if not faced.has(id):
+			_sync_face(view.card, animate)
 	if animate:
 		var settle := create_tween()
 		settle.tween_interval(0.26)
@@ -328,6 +330,15 @@ func _all_cards() -> Array:
 		out.append_array(engine.foundations[p])
 	out.append_array(engine.waste)
 	return out
+
+
+func _sync_face(card: Card, animate: bool) -> void:
+	var view: CardView = views.get(card.id)
+	if view == null or view.face == null:
+		return
+	if view.face.visible == card.face_up:
+		return
+	view.set_face_up(card.face_up, animate)
 
 
 func _tableau_target(col: int, index: int) -> Vector2:
