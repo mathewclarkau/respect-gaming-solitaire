@@ -14,6 +14,7 @@ const BAT_FRAME_TIME := 0.08
 const FOOTER_TEXT := "NO ADS. NO TRACKING. YOUR SAVES ARE YOURS."
 
 var overlay: Overlay
+var audio: GameAudio
 
 var _time := 0.0
 var _frame_acc := 0.0
@@ -207,20 +208,30 @@ func _make_button(p_text: String, pos: Vector2, box: Vector2) -> PixelButton:
 
 
 func _on_classic_pressed() -> void:
+	_play_click()
 	classic_requested.emit()
 
 
 func _on_midnight_pressed() -> void:
+	_play_click()
 	run_requested.emit()
 
 
 func _on_resume_pressed() -> void:
+	_play_click()
 	resume_requested.emit()
 
 
 func _on_settings_pressed() -> void:
+	_play_click()
 	settings_requested.emit()
 
 
 func _on_support_pressed() -> void:
+	_play_click()
 	OS.shell_open(SUPPORT_URL)
+
+
+func _play_click() -> void:
+	if audio != null:
+		audio.play("click")

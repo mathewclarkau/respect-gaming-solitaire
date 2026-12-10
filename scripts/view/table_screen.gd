@@ -255,6 +255,7 @@ func _on_win() -> void:
 func _on_lost(reason: String) -> void:
 	if run == null:
 		return
+	audio.stop_music()
 	if reason.begins_with("DUSK"):
 		fx.flash(Color("#C8102E"), 0.5)
 		audio.play("drain")
@@ -271,6 +272,7 @@ func _on_win_exit() -> void:
 
 
 func _on_menu_pressed() -> void:
+	audio.play("click")
 	if is_roguelike and run != null:
 		overlay.show_run_pause(run)
 		return

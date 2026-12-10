@@ -94,6 +94,7 @@ func _build_tree() -> void:
 	audio = GameAudio.new()
 	audio.name = "GameAudio"
 	add_child(audio)
+	menu.audio = audio
 	table.settings = settings
 	table.audio = audio
 	table.overlay.settings = settings
