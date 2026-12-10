@@ -140,10 +140,10 @@ func _chip_text(rule_id: String, engine: RulesEngine) -> String:
 	if rule_id == "hexed_suits" and engine.mods.hexed_suit >= 0:
 		return "HEXED %s" % SUIT_GLYPHS[engine.mods.hexed_suit]
 	if rule_id == "dusk":
-		var left: float = 0.0
-		if _dusk_left >= 0.0:
-			left = _dusk_left
-		return "DUSK %s" % _clock(left)
+		var left := _dusk_left
+		if left < 0.0:
+			left = engine.mods.dusk_limit - engine.mods.dusk_elapsed
+		return "DUSK %s" % _clock(maxf(0.0, left))
 	if rule_id == "vampire":
 		return "VAMPIRE"
 	return ""
