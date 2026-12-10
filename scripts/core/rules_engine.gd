@@ -150,11 +150,14 @@ func all_legal_moves() -> Array:
 	_collect_waste_moves(moves)
 	if can_draw():
 		moves.append({"kind": "draw"})
+	_collect_foundation_exits(moves)
 	return moves
 
 
 func has_any_move() -> bool:
-	return can_draw() or not all_legal_moves().is_empty()
+	if not all_legal_moves().is_empty():
+		return true
+	return _has_relic_action()
 
 
 func is_won() -> bool:
@@ -488,6 +491,34 @@ func _collect_waste_moves(moves: Array) -> void:
 	for t in 7:
 		if _can_place_tableau(waste.back(), t):
 			moves.append({"kind": "waste_to_tableau", "to_col": t})
+
+
+func _collect_foundation_exits(moves: Array) -> void:
+	for p in 4:
+		if foundations[p].is_empty():
+			continue
+		var card: Card = foundations[p].back()
+		for t in 7:
+			if _can_place_tableau(card, t):
+				moves.append({"kind": "foundation_to_tableau", "from_pile": p,
+					"to_col": t})
+
+
+func _has_relic_action() -> bool:
+	if mods.has_relic("grave_deal") and mods.uses_of("grave_deal") == 0 \
+			and not waste.is_empty():
+		return true
+	if mods.has_relic("mirror_deck") and mods.uses_of("mirror_deck") == 0:
+		return _has_face_down()
+	return false
+
+
+func _has_face_down() -> bool:
+	for c in 7:
+		for card in tableau[c]:
+			if not card.face_up:
+				return true
+	return false
 
 
 func _can_place_tableau(card: Card, to_col: int) -> bool:

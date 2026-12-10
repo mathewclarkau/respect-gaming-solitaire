@@ -39,6 +39,21 @@ static func find(engine: RulesEngine) -> Dictionary:
 				return {"kind": "waste_to_tableau", "to_col": t}
 	if engine.can_draw():
 		return {"kind": "draw"}
+	for move in engine.all_legal_moves():
+		if str(move.get("kind", "")) == "foundation_to_tableau":
+			return move
+	return _relic_hint(engine)
+
+
+static func _relic_hint(engine: RulesEngine) -> Dictionary:
+	if engine.mods.has_relic("grave_deal") and engine.mods.uses_of("grave_deal") == 0 \
+			and not engine.waste.is_empty():
+		return {"kind": "relic", "relic": "grave_deal"}
+	if engine.mods.has_relic("mirror_deck") and engine.mods.uses_of("mirror_deck") == 0:
+		for c in 7:
+			for card in engine.tableau[c]:
+				if not card.face_up:
+					return {"kind": "relic", "relic": "mirror_deck"}
 	return {}
 
 

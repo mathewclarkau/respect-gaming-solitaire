@@ -439,6 +439,10 @@ func _do_hint() -> void:
 		audio.play("error")
 		overlay.toast("NO MOVES FOUND")
 		return
+	if str(move.get("kind", "")) == "relic":
+		overlay.toast("USE YOUR RELIC")
+		audio.play("hint")
+		return
 	card_layer.show_hint(move)
 	audio.play("hint")
 
