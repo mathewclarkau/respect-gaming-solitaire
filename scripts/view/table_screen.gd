@@ -86,6 +86,9 @@ func _build_tree() -> void:
 	world.add_child(cascade)
 	hud = Hud.new()
 	hud.name = "Hud"
+	# Stock cards carry z_index 0..~50 (card_layer deal order); z_index beats tree
+	# order in a canvas, so UI must live above that range or cards draw over it.
+	hud.z_index = 100
 	add_child(hud)
 	hud.undo_pressed.connect(_do_undo)
 	hud.hint_pressed.connect(_do_hint)
@@ -94,10 +97,12 @@ func _build_tree() -> void:
 	hud.relic_pressed.connect(_on_relic_action)
 	overlay = Overlay.new()
 	overlay.name = "Overlay"
+	overlay.z_index = 200  # above card z_index range; see Hud comment
 	add_child(overlay)
 	relic_choice = RelicChoice.new()
 	relic_choice.name = "RelicChoice"
 	relic_choice.audio = audio
+	relic_choice.z_index = 300  # above card z_index range; see Hud comment
 	add_child(relic_choice)
 
 
