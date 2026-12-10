@@ -33,6 +33,7 @@ var _blocking := false
 var _token := 0
 var _advance_action: Callable = Callable()
 var _confirm_action: Callable = Callable()
+var _exit_on_cancel := false
 
 
 func _ready() -> void:
@@ -131,6 +132,7 @@ func show_run_over(run: RunState) -> void:
 	]
 	var body := _text_label(lines, Vector2(0, 44), 324)
 	body.set_color(CREAM)
+	_exit_on_cancel = true
 	_row_button("CONTINUE", 0, 1, 144, _on_exit)
 
 
@@ -215,6 +217,7 @@ func hide_overlay() -> void:
 	_token += 1
 	visible = false
 	_blocking = false
+	_exit_on_cancel = false
 	_advance_action = Callable()
 	_confirm_action = Callable()
 	_clear()
@@ -223,9 +226,23 @@ func hide_overlay() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not _blocking:
 		return
-	if event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _advance_action.is_valid():
+		var advance := _advance_action
 		hide_overlay()
+		advance.call()
+		return
+	if _confirm_action.is_valid():
+		hide_overlay()
+		confirm_no.emit()
+		return
+	if _exit_on_cancel:
+		hide_overlay()
+		exit_requested.emit()
+		return
+	hide_overlay()
 
 
 func _open(width: float, height: float, title: String) -> void:
@@ -246,6 +263,7 @@ func _prepare(alpha: float) -> void:
 	_clear()
 	visible = true
 	_blocking = true
+	_exit_on_cancel = false
 	_dim.color = Color(0.07, 0.04, 0.12, alpha)
 	_dim.size = Vector2(640, 360)
 
