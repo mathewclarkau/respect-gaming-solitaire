@@ -115,6 +115,8 @@ func _connect_overlay() -> void:
 
 
 func _start_deal() -> void:
+	if not is_roguelike and settings != null:
+		_draw_mode = settings.draw_mode
 	var mods := Modifiers.new()
 	var deal_seed := randi()
 	if run != null:
