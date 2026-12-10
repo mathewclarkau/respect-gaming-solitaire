@@ -16,6 +16,8 @@ var world: Node2D
 var card_layer: CardLayer
 var hud: Hud
 var overlay: Overlay
+var fx: FxLayer
+var cascade: Cascade
 
 var _background: Sprite2D
 var _slots: Node2D
@@ -74,10 +76,18 @@ func _build_tree() -> void:
 	card_layer.move_requested.connect(_on_table_move)
 	card_layer.card_clicked.connect(_on_card_clicked)
 	card_layer.move_rejected.connect(_on_move_rejected)
+	fx = FxLayer.new()
+	fx.name = "FxLayer"
+	world.add_child(fx)
+	cascade = Cascade.new()
+	cascade.name = "Cascade"
+	world.add_child(cascade)
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
 	hud.undo_pressed.connect(_do_undo)
+	hud.hint_pressed.connect(_do_hint)
+	hud.auto_pressed.connect(_do_auto_complete)
 	hud.menu_pressed.connect(_on_menu_pressed)
 	overlay = Overlay.new()
 	overlay.name = "Overlay"
@@ -135,8 +145,61 @@ func _on_move(result: Dictionary) -> void:
 		card_layer.sync({}, true)
 		return
 	card_layer.sync(result, true)
+	_play_events(result)
 	hud.update(engine, run)
 	_after_move()
+
+
+func _play_events(result: Dictionary) -> void:
+	var events: Array = result.get("events", [])
+	var landing := _landing(result.get("moved", []))
+	if str(result.get("kind", "")) == "undo":
+		audio.play("undo")
+		fx.flash(Color("#120A1F"), 0.2)
+	if events.has("draw") or events.has("flip"):
+		audio.play("flip")
+	if events.has("redeal"):
+		audio.play("shuffle")
+		fx.flash(Color("#4A2C6A"), 0.25)
+	if events.has("move"):
+		audio.play("move")
+	if events.has("foundation"):
+		audio.play("foundation")
+		fx.burst(landing)
+	if events.has("stack_complete"):
+		fx.shower(landing)
+		TweenKit.shake(world, 3.0, 0.25)
+		fx.float_text(landing, str(result.get("xp_text", "")), Color("#FFD166"))
+		hud.pop_xp()
+		audio.play("foundation")
+	if events.has("vampire_drain"):
+		fx.flash(Color("#C8102E"), 0.3)
+		fx.float_text(Vector2(296, 22), "-5", Color("#C8102E"))
+		audio.play("drain")
+	if events.has("fog"):
+		fx.flash(Color("#4A2C6A"), 0.3)
+		audio.play("shuffle")
+	if events.has("seance"):
+		audio.play("reveal")
+	if events.has("grave") or events.has("mirror"):
+		fx.burst(landing, Color("#FFD166"))
+		audio.play("reveal")
+	if events.has("ace_power") or events.has("rat_power"):
+		fx.burst(landing, Color("#FFD166"))
+		audio.play("reveal")
+	if events.has("cursed_empty"):
+		fx.flash(Color("#C8102E"), 0.2)
+		audio.play("error")
+	if events.has("dusk_timeout"):
+		fx.flash(Color("#C8102E"), 0.5)
+		audio.play("drain")
+
+
+func _landing(moved: Array) -> Vector2:
+	if moved.is_empty():
+		return Vector2(320, 180)
+	var card: Card = moved[moved.size() - 1]
+	return card_layer.position_of(card) + Vector2(20, 28)
 
 
 func _after_move() -> void:
@@ -160,10 +223,16 @@ func _on_win() -> void:
 	audio.stop_music()
 	audio.play("win")
 	hud.update(engine, run)
+	var won_cards := card_layer.take_all_for_cascade()
 	if not is_roguelike or run == null:
+		cascade.start(won_cards)
+		await cascade.finished
 		overlay.show_win_classic(engine.xp)
 		return
 	var bonus := Scoring.floor_clear(run.floor, engine.mods)
+	fx.float_text(Vector2(288, 40), "FLOOR CLEAR +%d" % bonus, Color("#FFD166"))
+	cascade.start(won_cards)
+	await cascade.finished
 	var choices := run.on_deal_won(engine.xp, bonus)
 	if not choices.is_empty():
 		run.skip_relic()
@@ -290,6 +359,36 @@ func _do_undo() -> void:
 	_on_move(engine.undo())
 
 
+func _do_hint() -> void:
+	if _busy or _paused or engine == null:
+		return
+	var move := HintFinder.find(engine)
+	if move.is_empty():
+		audio.play("error")
+		overlay.toast("NO MOVES FOUND")
+		return
+	card_layer.show_hint(move)
+	audio.play("hint")
+
+
+func _do_auto_complete() -> void:
+	if _busy or _paused or engine == null:
+		return
+	var plan := HintFinder.auto_plan(engine)
+	if plan.is_empty():
+		audio.play("error")
+		return
+	_busy = true
+	for move in plan:
+		_on_move(engine.play(move))
+		await get_tree().create_timer(0.12).timeout
+		if engine.is_won():
+			break
+	_busy = false
+	if not engine.is_won():
+		_after_move()
+
+
 func _process(_delta: float) -> void:
 	_paused = overlay.is_blocking()
 
@@ -318,6 +417,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_U:
 		get_viewport().set_input_as_handled()
 		_do_undo()
+	elif event.keycode == KEY_H:
+		get_viewport().set_input_as_handled()
+		_do_hint()
+	elif event.keycode == KEY_A:
+		get_viewport().set_input_as_handled()
+		_do_auto_complete()
 	elif event.keycode == KEY_R and not is_roguelike:
 		get_viewport().set_input_as_handled()
 		overlay.show_confirm("RESTART THIS DEAL?")

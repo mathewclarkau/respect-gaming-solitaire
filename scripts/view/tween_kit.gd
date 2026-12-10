@@ -28,7 +28,7 @@ static func flip(view: CardView, face_up: bool, dur := 0.18) -> Tween:
 	return tween
 
 
-static func pop(node: Node2D, amount := 1.3, dur := 0.25) -> Tween:
+static func pop(node: Node, amount := 1.3, dur := 0.25) -> Tween:
 	var tween := node.create_tween()
 	tween.tween_property(node, "scale", Vector2(amount, amount), dur * 0.4)
 	tween.tween_property(node, "scale", Vector2.ONE, dur * 0.6)

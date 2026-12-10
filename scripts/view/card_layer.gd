@@ -72,6 +72,8 @@ func deal_in() -> void:
 
 
 func sync(result: Dictionary, animate: bool) -> void:
+	if views.is_empty():
+		return
 	for card in result.get("moved", []):
 		var view: CardView = views.get(card.id)
 		if view == null:
@@ -126,6 +128,10 @@ func show_hint(move: Dictionary) -> void:
 		tween.tween_property(view, "modulate", MOON_COLOR, 0.25)
 		tween.tween_property(view, "modulate", GOLD_COLOR, 0.25)
 		tween.tween_callback(_clear_modulate.bind(view))
+
+
+func position_of(card: Card) -> Vector2:
+	return _target_for(card)
 
 
 func set_mirror_mode(on: bool) -> void:
@@ -349,6 +355,8 @@ func _down_count(col: int, index: int) -> int:
 
 
 func _apply_z() -> void:
+	if engine == null or views.is_empty():
+		return
 	for card in engine.stock:
 		views[card.id].z_index = engine.stock.find(card)
 	for card in engine.waste:

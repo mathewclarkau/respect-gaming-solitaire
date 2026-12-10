@@ -55,6 +55,10 @@ func update(engine: RulesEngine, run: RunState) -> void:
 	_undo.set_enabled(engine.can_undo())
 
 
+func pop_xp() -> void:
+	TweenKit.pop(_line, 1.2, 0.2)
+
+
 func _process(delta: float) -> void:
 	if not _running or not is_visible_in_tree():
 		return
