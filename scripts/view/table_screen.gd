@@ -228,6 +228,7 @@ func _after_move() -> void:
 
 
 func _on_win() -> void:
+	_busy = true
 	audio.stop_music()
 	audio.play("win")
 	hud.update(engine, run)

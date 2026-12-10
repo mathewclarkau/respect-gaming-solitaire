@@ -167,7 +167,9 @@ func take_all_for_cascade() -> Array:
 
 
 func press_at(pos: Vector2) -> void:
-	if engine == null or not input_enabled or not _dragging.is_empty():
+	if engine == null or views.is_empty() or not input_enabled:
+		return
+	if not _dragging.is_empty():
 		return
 	if Layout.stock_rect().has_point(pos):
 		draw_requested.emit()
